@@ -4,7 +4,7 @@
 import { format, subDays } from 'date-fns'
 import { qk, queryClient } from '../lib/queryClient'
 import { demoView } from '../lib/supabase'
-import type { CoupleProfile, PlaceVisit } from '../types'
+import type { CoupleProfile, PlaceVisit, SharedPlace } from '../types'
 
 export const DEMO_USER_ID = 'demo-user-a'
 const COUPLE_ID = 'demo-couple'
@@ -179,5 +179,43 @@ export function seedDemo() {
   })
   queryClient.setQueryData(qk.couple(COUPLE_ID), couple)
   queryClient.setQueryData(qk.visits(COUPLE_ID), visits)
+  const demoShared: SharedPlace[] = [
+    {
+      id: 'sp1',
+      coupleId: COUPLE_ID,
+      placeName: '오마카세 하루',
+      region: '성수동',
+      address: '서울 성동구 서울숲2길 24',
+      mapUrl: 'https://map.naver.com/p/search/%EC%84%B1%EC%88%98%EB%8F%99%20%EC%98%A4%EB%A7%88%EC%B9%B4%EC%84%B8%20%ED%95%98%EB%A3%A8',
+      reservationUrl: 'https://app.catchtable.co.kr/',
+      note: '화요일 9시 30분 예약 오픈! 창가 자리 같이 도전하자 💗',
+      openAt: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString(),
+      source: 'naver',
+      createdBySlot: 'partner_b',
+      seenByPartnerAt: null,
+      status: 'saved',
+      convertedVisitId: null,
+      createdAt: iso(0),
+      updatedAt: iso(0),
+    },
+    {
+      id: 'sp2',
+      coupleId: COUPLE_ID,
+      placeName: '딸기 쇼트케이크 하우스',
+      region: '연남동',
+      address: '서울 마포구 동교로 46길 12',
+      mapUrl: 'https://place.map.kakao.com/26338954',
+      reservationUrl: 'https://booking.naver.com/',
+      note: '주말 오후엔 품절이래! 오전 11시 픽업 예약해두자 🍓',
+      source: 'kakao',
+      createdBySlot: 'partner_a',
+      seenByPartnerAt: iso(0),
+      status: 'saved',
+      convertedVisitId: null,
+      createdAt: iso(1),
+      updatedAt: iso(1),
+    },
+  ]
+  queryClient.setQueryData(qk.sharedPlaces(COUPLE_ID), { items: demoShared })
   for (const [id, url] of Object.entries(PHOTOS)) queryClient.setQueryData(qk.photoUrl(id), url)
 }

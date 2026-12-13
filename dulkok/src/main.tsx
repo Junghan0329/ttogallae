@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { registerServiceWorker } from './lib/notifications'
 import { isDemo } from './lib/supabase'
 
 async function start() {
@@ -10,6 +11,7 @@ async function start() {
     const { seedDemo } = await import('./dev/demo')
     seedDemo()
   }
+  registerServiceWorker()
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <App />

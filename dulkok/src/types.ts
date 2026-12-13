@@ -85,3 +85,26 @@ export interface PhotoAsset {
   order: number
   createdAt: string
 }
+
+export type SharedPlaceSource = 'naver' | 'kakao' | 'manual'
+export type SharedPlaceStatus = 'saved' | 'visited'
+
+/** 가기 전 공유·예약함 장소 (지도 앱 공유·복붙 + 예약 링크 + 한마디) */
+export interface SharedPlace {
+  id: string
+  coupleId: string
+  placeName: string
+  region: string
+  address?: string
+  mapUrl?: string
+  reservationUrl?: string
+  note: string // 예: "화요일 9시 30분 예약 오픈"
+  openAt?: string // ISO timestamptz (선택: 예약 오픈 예정 시각)
+  source: SharedPlaceSource
+  createdBySlot: PartnerId
+  seenByPartnerAt?: string | null
+  status: SharedPlaceStatus
+  convertedVisitId?: string | null
+  createdAt: string
+  updatedAt: string
+}

@@ -1,6 +1,6 @@
 import { ImagePlus, Link2, Loader2, MapPin, Search, X } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { LocationPicker } from '../components/MiniMap'
 import { PhotoImg } from '../components/PhotoImg'
 import { PlaceSearch, type PickedPlace } from '../components/PlaceSearch'
@@ -14,15 +14,16 @@ import {
   type ReviewDraft,
 } from '../components/ReviewEditor'
 import { EmptyState, PrimaryButton, TopBar } from '../components/ui'
-import { useBlobUrl, useCouple, useVisit } from '../hooks/data'
+import { useBlobUrl, useCouple, useSharedPlace, useVisit } from '../hooks/data'
 import { useCurrentPartner } from '../hooks/currentPartner'
 import { CATEGORIES, MAX_PHOTOS, MOOD_TAGS, otherPartner } from '../lib/constants'
 import { dayCount } from '../lib/dday'
 import { newId, todayYmd } from '../lib/format'
 import { resizeImage } from '../lib/image'
 import { describeLink, normalizeUrl } from '../lib/links'
+import { sharedPlaceRepository } from '../repositories/sharedPlaceRepository'
 import { visitRepository, type NewPhoto, type PhotoSlot, type VisitInput } from '../repositories/visitRepository'
-import type { CoupleProfile, PlaceCategory, PlaceLink, PlaceVisit } from '../types'
+import type { CoupleProfile, PlaceCategory, PlaceLink, PlaceVisit, SharedPlace } from '../types'
 
 type Slot = { key: string } & PhotoSlot
 type LinkRow = { key: string; url: string; label: string }
@@ -30,10 +31,14 @@ const MAX_LINKS = 5
 
 export default function VisitFormPage() {
   const { id } = useParams()
+  const [searchParams] = useSearchParams()
+  const fromSharedId = !id ? (searchParams.get('fromShared') ?? undefined) : undefined
   const couple = useCouple()
   const visit = useVisit(id)
+  const fromShared = useSharedPlace(fromSharedId)
   if (!couple) return null
   if (id && visit === undefined) return null
+  if (fromSharedId && fromShared === undefined) return null
   if (id && visit === null)
     return (
       <>
@@ -42,10 +47,17 @@ export default function VisitFormPage() {
       </>
     )
   // key로 대상이 바뀌면 폼 상태를 새로 만든다
-  return <VisitForm key={id ?? 'new'} couple={couple} visit={visit ?? undefined} />
+  return (
+    <VisitForm
+      key={id ?? (fromShared ? `shared-${fromShared.id}` : 'new')}
+      couple={couple}
+      visit={visit ?? undefined}
+      fromShared={fromShared ?? undefined}
+    />
+  )
 }
 
-function VisitForm({ couple, visit }: { couple: CoupleProfile; visit?: PlaceVisit }) {
+function VisitForm({ couple, visit, fromShared }: { couple: CoupleProfile; visit?: PlaceVisit; fromShared?: SharedPlace }) {
   const navigate = useNavigate()
   const { me, membership } = useCurrentPartner()
   const other = otherPartner(me)
@@ -61,16 +73,22 @@ function VisitForm({ couple, visit }: { couple: CoupleProfile; visit?: PlaceVisi
     (visit?.photoIds ?? []).map((pid) => ({ key: pid, kind: 'existing' as const, id: pid })),
   )
   const [processing, setProcessing] = useState(0)
-  const [placeName, setPlaceName] = useState(visit?.placeName ?? '')
-  const [region, setRegion] = useState(visit?.region ?? '')
+  const [placeName, setPlaceName] = useState(visit?.placeName ?? fromShared?.placeName.slice(0, 40) ?? '')
+  const [region, setRegion] = useState(visit?.region ?? fromShared?.region.slice(0, 20) ?? '')
   const [visitDate, setVisitDate] = useState(visit?.visitDate ?? todayYmd())
   const [category, setCategory] = useState<PlaceCategory | null>(visit?.category ?? null)
-  const [address, setAddress] = useState(visit?.address ?? '')
+  const [address, setAddress] = useState(visit?.address ?? fromShared?.address?.slice(0, 80) ?? '')
   const [phone, setPhone] = useState(visit?.phone ?? '')
-  const [links, setLinks] = useState<LinkRow[]>(() =>
-    (visit?.links ?? []).map((l) => ({ key: newId(), url: l.url, label: l.label ?? '' })),
-  )
-  const [infoNote, setInfoNote] = useState(visit?.infoNote ?? '')
+  const [links, setLinks] = useState<LinkRow[]>(() => {
+    if (visit?.links) return visit.links.map((l) => ({ key: newId(), url: l.url, label: l.label ?? '' }))
+    const initial: LinkRow[] = []
+    if (fromShared?.reservationUrl) initial.push({ key: newId(), url: fromShared.reservationUrl, label: '' })
+    if (fromShared?.mapUrl && fromShared.mapUrl !== fromShared.reservationUrl) {
+      initial.push({ key: newId(), url: fromShared.mapUrl, label: '' })
+    }
+    return initial
+  })
+  const [infoNote, setInfoNote] = useState(visit?.infoNote ?? fromShared?.note.slice(0, 120) ?? '')
   const [tags, setTags] = useState<string[]>(visit?.tags ?? [])
   const [customTag, setCustomTag] = useState('')
   const [draft, setDraft] = useState<ReviewDraft>(() => draftFromReview(visit?.reviews[me]))
@@ -180,6 +198,9 @@ function VisitForm({ couple, visit }: { couple: CoupleProfile; visit?: PlaceVisi
         navigate(`/places/${visit.id}`, { replace: true })
       } else {
         const createdId = await visitRepository.create(input, photoSlots, membership)
+        if (fromShared) {
+          await sharedPlaceRepository.markVisited(fromShared.id, createdId, membership.coupleId).catch(() => undefined)
+        }
         navigate(`/places/${createdId}`, { replace: true })
       }
     } catch (e) {

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
-import { CalendarHeart, Check, Download, Link2, LogOut, Pencil, X } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { Bell, CalendarHeart, Check, Download, Link2, LogOut, Pencil, X } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Card, CoupleHearts, HeartBurst, PartnerAvatar, PrimaryButton, TopBar } from '../components/ui'
 import { signOut } from '../hooks/auth'
 import { setPreferredMapApp, usePreferredMapApp } from '../hooks/mapApp'
@@ -12,6 +12,12 @@ import { dayCount, upcomingAnniversaries } from '../lib/dday'
 import { formatDate, formatRating, todayYmd } from '../lib/format'
 import { appUrl } from '../lib/invite'
 import { MAP_APP_IDS, MAP_APPS } from '../lib/mapApps'
+import {
+  disableDeviceNotifications,
+  enableDeviceNotifications,
+  getDeviceNotificationStatus,
+  type DeviceNotificationStatus,
+} from '../lib/notifications'
 import { qk } from '../lib/queryClient'
 import { copyText } from '../lib/share'
 import { computeCoupleStats } from '../lib/stats'
@@ -441,6 +447,8 @@ export default function ProfilePage() {
 
         <MapAppSetting />
 
+        <NotificationSetting userId={me?.userId} />
+
         {/* 5. 계정 · 데이터 관리 */}
         <Card className="overflow-hidden">
           <div className="border-b border-line/70 px-4 py-3">
@@ -529,6 +537,109 @@ function MapAppSetting() {
           )
         })}
       </div>
+    </Card>
+  )
+}
+
+/** 공유함 알림 설정 (1순위 앱 내 알림 · 2순위 캘린더 알람 · 3순위 기기/Web Push 알림) */
+function NotificationSetting({ userId }: { userId?: string }) {
+  const { membership } = useCurrentPartner()
+  const [status, setStatus] = useState<DeviceNotificationStatus | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [feedback, setFeedback] = useState<string | null>(null)
+
+  useEffect(() => {
+    void getDeviceNotificationStatus().then(setStatus)
+  }, [])
+
+  const isGranted = status?.permission === 'granted'
+
+  async function handleEnable() {
+    if (!membership || !userId) return
+    setBusy(true)
+    setFeedback(null)
+    try {
+      const res = await enableDeviceNotifications(membership, userId)
+      setFeedback(res.message)
+      setStatus(await getDeviceNotificationStatus())
+    } catch (e) {
+      setFeedback((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleDisable() {
+    if (!userId) return
+    setBusy(true)
+    setFeedback(null)
+    try {
+      await disableDeviceNotifications(userId)
+      setFeedback('이 기기의 푸시 구독을 껐어 (브라우저 권한 해제는 사이트 설정에서 할 수 있어)')
+      setStatus(await getDeviceNotificationStatus())
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card className="p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-1.5 font-serif text-[18px] text-ink">
+          <Bell size={17} className="text-primary" /> 공유 알림 설정
+        </h2>
+        <span className="rounded-full bg-sage-tint px-2.5 py-0.5 text-[11px] font-bold text-sage">앱 내 알림 ON</span>
+      </div>
+      <p className="mt-1 text-xs leading-relaxed text-ink-sub">
+        짝꿍이 지도 앱에서 장소를 공유하면 앱 안에서는 바로 알려줘. 필요하면 기기 알림(3순위)도 켤 수 있어
+      </p>
+
+      <div className="mt-3 space-y-2 rounded-2xl bg-paper p-3 text-xs text-ink-sub">
+        <p>✅ 1순위 · 앱 내 실시간 배너 & 홈 알림 (기본 켜짐)</p>
+        <p>⏰ 2순위 · 공유함 카드에서 원탭 캘린더 알람(.ics) 추가</p>
+        <p>
+          🔔 3순위 · 기기 알림 / 잠금화면 Push:{' '}
+          <strong className="text-ink">
+            {!status
+              ? '확인 중…'
+              : !status.supported
+                ? '홈 화면 추가 후 지원'
+                : status.pushSubscribed
+                  ? '잠금화면 Push 켜짐'
+                  : isGranted
+                    ? '기기 알림 켜짐'
+                    : status.permission === 'denied'
+                      ? '브라우저에서 차단됨'
+                      : '꺼짐'}
+          </strong>
+        </p>
+      </div>
+
+      {feedback && <p className="mt-2 text-xs font-bold text-primary-dark">{feedback}</p>}
+
+      {status?.supported && (
+        <div className="mt-3 flex gap-2">
+          {!isGranted || (status.vapidConfigured && !status.pushSubscribed) ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleEnable}
+              className="squish flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-[13px] font-bold text-white shadow-pop disabled:opacity-50"
+            >
+              <Bell size={14} /> {busy ? '설정 중…' : '이 기기 알림 켜기'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleDisable}
+              className="squish flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-4 text-[13px] font-bold text-ink-sub disabled:opacity-50"
+            >
+              {busy ? '해제 중…' : '기기 Push 구독 끄기'}
+            </button>
+          )}
+        </div>
+      )}
     </Card>
   )
 }

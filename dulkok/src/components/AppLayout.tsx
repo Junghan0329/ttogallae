@@ -1,9 +1,11 @@
 import { CalendarHeart, Home, MapPinned, Plus, UserRound, WifiOff } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
-import { Navigate, NavLink, Outlet } from 'react-router'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router'
 import { signOut } from '../hooks/auth'
 import { retryMe, useGate, type GateState } from '../hooks/data'
+import { hasPendingShare, savePendingShare } from '../lib/sharedText'
 import { isDemo } from '../lib/supabase'
+import { SharedPlaceAlert } from './SharedPlaceAlert'
 
 const TABS = [
   { to: '/', label: '홈', icon: Home, end: true },
@@ -23,12 +25,31 @@ function gateRedirect(gate: GateState): ReactNode | null {
   return null
 }
 
+/** 로그인 전에 /share 로 공유 텍스트가 들어온 경우 임시 저장해 둔다 */
+function usePreserveIncomingShare(gate: GateState) {
+  const location = useLocation()
+  useEffect(() => {
+    if (location.pathname !== '/share') return
+    if (gate !== 'signedOut' && gate !== 'noProfile' && gate !== 'noCouple') return
+    const sp = new URLSearchParams(location.search)
+    const title = sp.get('title') ?? ''
+    const text = sp.get('text') ?? ''
+    const url = sp.get('url') ?? ''
+    if (title || text || url) {
+      savePendingShare({ title, text, url })
+    }
+  }, [gate, location.pathname, location.search])
+}
+
 /** 하단 탭이 있는 화면용 프레임 */
 export function AppLayout() {
-  const redirect = gateRedirect(useGate())
+  const gate = useGate()
+  const redirect = gateRedirect(gate)
   if (redirect) return redirect
+  if (hasPendingShare()) return <Navigate to="/share" replace />
   return (
     <AppFrame>
+      <SharedPlaceAlert />
       <main className="flex-1 pb-24">
         <Outlet />
       </main>
@@ -40,6 +61,7 @@ export function AppLayout() {
 /** 탭 없는 전체화면(작성 폼·상세)용 프레임. requireCouple=false 면 로그인·온보딩처럼 누구나 */
 export function BareLayout({ requireCouple = true }: { requireCouple?: boolean }) {
   const gate = useGate()
+  usePreserveIncomingShare(gate)
   if (requireCouple) {
     const redirect = gateRedirect(gate)
     if (redirect) return redirect
@@ -48,6 +70,7 @@ export function BareLayout({ requireCouple = true }: { requireCouple?: boolean }
   }
   return (
     <AppFrame>
+      {requireCouple && <SharedPlaceAlert />}
       <Outlet />
     </AppFrame>
   )

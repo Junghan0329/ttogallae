@@ -12,6 +12,8 @@ import LoginPage from './pages/LoginPage'
 import MapPage from './pages/MapPage'
 import OnboardingPage from './pages/OnboardingPage'
 import ProfilePage from './pages/ProfilePage'
+import ShareReceivePage from './pages/ShareReceivePage'
+import SharedPlacesPage from './pages/SharedPlacesPage'
 import VisitDetailPage from './pages/VisitDetailPage'
 import VisitFormPage from './pages/VisitFormPage'
 
@@ -36,6 +38,9 @@ const router = createBrowserRouter(
         { path: '/new', element: <VisitFormPage /> },
         { path: '/places/:id', element: <VisitDetailPage /> },
         { path: '/places/:id/edit', element: <VisitFormPage /> },
+        { path: '/shared', element: <SharedPlacesPage /> },
+        { path: '/share', element: <ShareReceivePage /> },
+        { path: '/shared/:id/edit', element: <ShareReceivePage /> },
       ],
     },
     {

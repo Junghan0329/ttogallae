@@ -102,6 +102,41 @@ create table if not exists public.join_attempts (
 );
 create index if not exists join_attempts_user_idx on public.join_attempts (user_id, attempted_at);
 
+-- 가기 전 공유·예약함 (네이버 지도·카카오맵 등에서 공유한 장소 + 예약 링크 + 한마디)
+create table if not exists public.shared_places (
+  id uuid primary key default gen_random_uuid(),
+  couple_id uuid not null references public.couples (id) on delete cascade,
+  place_name text not null check (char_length(trim(place_name)) between 1 and 60),
+  region text not null default '' check (char_length(region) <= 30),
+  address text check (char_length(address) <= 120),
+  map_url text check (char_length(map_url) <= 500),
+  reservation_url text check (char_length(reservation_url) <= 500),
+  note text not null default '' check (char_length(note) <= 200),
+  open_at timestamptz,
+  source text not null default 'manual' check (source in ('naver', 'kakao', 'manual')),
+  created_by uuid default auth.uid() references auth.users (id) on delete set null,
+  created_by_slot text not null check (created_by_slot in ('partner_a', 'partner_b')),
+  seen_by_partner_at timestamptz,
+  status text not null default 'saved' check (status in ('saved', 'visited')),
+  converted_visit_id uuid references public.visits (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists shared_places_couple_created_idx on public.shared_places (couple_id, created_at desc);
+
+-- 잠금화면 Web Push 구독 (선택: 3순위 알림 켠 기기만 저장)
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  couple_id uuid not null references public.couples (id) on delete cascade,
+  endpoint text not null unique check (char_length(endpoint) <= 1000),
+  p256dh text not null check (char_length(p256dh) <= 256),
+  auth text not null check (char_length(auth) <= 128),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists push_subscriptions_couple_idx on public.push_subscriptions (couple_id, user_id);
+
 -- ─────────────────────────────────────────────
 -- 2. 도우미 함수
 -- ─────────────────────────────────────────────
@@ -128,6 +163,10 @@ drop trigger if exists visits_touch on public.visits;
 create trigger visits_touch before update on public.visits for each row execute function public.touch_updated_at();
 drop trigger if exists reviews_touch on public.reviews;
 create trigger reviews_touch before update on public.reviews for each row execute function public.touch_updated_at();
+drop trigger if exists shared_places_touch on public.shared_places;
+create trigger shared_places_touch before update on public.shared_places for each row execute function public.touch_updated_at();
+drop trigger if exists push_subscriptions_touch on public.push_subscriptions;
+create trigger push_subscriptions_touch before update on public.push_subscriptions for each row execute function public.touch_updated_at();
 
 -- 사귄 날은 미래일 수 없다. DB 는 UTC 라서 한국 날짜 기준으로 비교 (자정~오전 9시에 '오늘'이 막히지 않게)
 create or replace function public.check_anniversary()
@@ -282,6 +321,8 @@ alter table public.couple_members enable row level security;
 alter table public.visits enable row level security;
 alter table public.photos enable row level security;
 alter table public.reviews enable row level security;
+alter table public.shared_places enable row level security;
+alter table public.push_subscriptions enable row level security;
 alter table public.join_attempts enable row level security; -- 정책 없음 = 클라이언트 접근 불가
 revoke all on public.join_attempts from anon, authenticated;
 
@@ -289,9 +330,9 @@ revoke all on public.join_attempts from anon, authenticated;
 -- Data API로 쓸 테이블 권한을 직접 준다. 어느 행에 접근할지는 아래 RLS 정책이 막는다.
 -- (couples, couple_members 는 아래에서 컬럼·동작 단위로 따로 준다)
 grant usage on schema public to anon, authenticated;
-revoke all on public.profiles, public.visits, public.photos, public.reviews from anon;
+revoke all on public.profiles, public.visits, public.photos, public.reviews, public.shared_places, public.push_subscriptions from anon;
 grant select, insert, update on public.profiles to authenticated;
-grant select, insert, update, delete on public.visits, public.photos, public.reviews to authenticated;
+grant select, insert, update, delete on public.visits, public.photos, public.reviews, public.shared_places, public.push_subscriptions to authenticated;
 
 -- profiles: 나와 내 짝꿍 것만 보기, 내 것만 만들기/고치기
 drop policy if exists profiles_select on public.profiles;
@@ -360,6 +401,27 @@ drop policy if exists reviews_delete on public.reviews;
 create policy reviews_delete on public.reviews for delete to authenticated
   using (author_id = auth.uid() and slot = public.my_slot() and couple_id = public.my_couple_id());
 
+-- shared_places: 내 커플 공유함만 접근. 작성 시 본인 자리(slot)만 허용
+drop policy if exists shared_places_select on public.shared_places;
+create policy shared_places_select on public.shared_places for select to authenticated
+  using (couple_id = public.my_couple_id());
+drop policy if exists shared_places_insert on public.shared_places;
+create policy shared_places_insert on public.shared_places for insert to authenticated
+  with check (couple_id = public.my_couple_id() and created_by_slot = public.my_slot());
+drop policy if exists shared_places_update on public.shared_places;
+create policy shared_places_update on public.shared_places for update to authenticated
+  using (couple_id = public.my_couple_id())
+  with check (couple_id = public.my_couple_id());
+drop policy if exists shared_places_delete on public.shared_places;
+create policy shared_places_delete on public.shared_places for delete to authenticated
+  using (couple_id = public.my_couple_id());
+
+-- push_subscriptions: 본인 기기 구독 정보만 관리
+drop policy if exists push_subscriptions_own on public.push_subscriptions;
+create policy push_subscriptions_own on public.push_subscriptions for all to authenticated
+  using (user_id = auth.uid() and couple_id = public.my_couple_id())
+  with check (user_id = auth.uid() and couple_id = public.my_couple_id());
+
 -- ─────────────────────────────────────────────
 -- 5. Storage: 사진 버킷 (비공개, 커플 폴더만 접근)
 -- ─────────────────────────────────────────────
@@ -390,7 +452,7 @@ create policy "ttogallae photos delete" on storage.objects for delete to authent
 do $$
 declare t text;
 begin
-  foreach t in array array['visits', 'reviews', 'photos', 'couples', 'couple_members', 'profiles'] loop
+  foreach t in array array['visits', 'reviews', 'photos', 'couples', 'couple_members', 'profiles', 'shared_places'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t

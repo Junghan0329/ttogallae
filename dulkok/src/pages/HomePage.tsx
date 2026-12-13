@@ -1,13 +1,14 @@
-import { Search, Sparkles, X } from 'lucide-react'
+import { ExternalLink, Mail, Search, Sparkles, X } from 'lucide-react'
 import { InviteBanner } from '../components/InviteBanner'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { PartnerSwitcher } from '../components/PartnerSwitcher'
 import { Chip, CoupleHearts, EmptyState, primaryLinkClass } from '../components/ui'
 import { VisitCard } from '../components/VisitCard'
-import { useCouple, useVisits } from '../hooks/data'
+import { useCouple, useUnreadSharedPlaces, useVisits } from '../hooks/data'
 import { CATEGORIES } from '../lib/constants'
 import { dayCount, upcomingAnniversaries } from '../lib/dday'
+import { describeLink } from '../lib/links'
 import { averageRating, bothWantRevisit } from '../lib/match'
 import type { Partner, PlaceCategory } from '../types'
 
@@ -46,6 +47,7 @@ type Sort = 'recent' | 'rating'
 export default function HomePage() {
   const couple = useCouple()
   const visits = useVisits()
+  const unreadShared = useUnreadSharedPlaces()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [sort, setSort] = useState<Sort>('recent')
@@ -95,8 +97,20 @@ export default function HomePage() {
           </p>
           <div className="flex items-center gap-1.5">
             <Link
+              to="/shared"
+              aria-label="가고 싶은 곳 공유함"
+              className="squish relative flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1.5 text-[12px] font-bold text-ink-sub hover:text-primary-dark"
+            >
+              <Mail size={14} className="text-primary" /> 공유함
+              {unreadShared.length > 0 && (
+                <span className="animate-pop-in grid min-w-[18px] place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-white tabular">
+                  {unreadShared.length}
+                </span>
+              )}
+            </Link>
+            <Link
               to="/collections"
-              className="squish flex items-center gap-1 rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-bold text-ink-sub hover:text-primary-dark"
+              className="squish flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1.5 text-[12px] font-bold text-ink-sub hover:text-primary-dark"
             >
               <Sparkles size={14} /> 모아보기
             </Link>
@@ -108,6 +122,57 @@ export default function HomePage() {
       <CoupleCard a={a} b={b} anniversaryDate={couple.anniversaryDate} />
 
       <InviteBanner />
+
+      {/* 짝꿍이 보낸 미확인 공유 장소 알림 배너 (1순위 앱 내 알림) */}
+      {unreadShared.length > 0 && (() => {
+        const latest = unreadShared[0]
+        const sender = couple.partners[latest.createdBySlot]
+        const resInfo = latest.reservationUrl ? describeLink(latest.reservationUrl) : null
+        return (
+          <section className="mx-4 mt-3 rounded-3xl border-2 border-primary-soft bg-gradient-to-br from-primary-tint/80 via-surface to-amber-tint/70 p-3.5 shadow-card">
+            <div className="flex items-start gap-2.5">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-xl shadow-sm">
+                {sender.avatarEmoji}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-bold text-primary-dark">
+                  💌 {sender.name}가 보낸 가고 싶은 곳 {unreadShared.length}곳
+                </p>
+                <p className="truncate font-serif text-[18px] leading-snug text-ink">{latest.placeName}</p>
+                {latest.note && (
+                  <p className="mt-1 line-clamp-2 rounded-2xl bg-surface/90 px-2.5 py-1 text-xs font-bold text-amber-dark">
+                    💬 {latest.note}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="mt-2.5 flex gap-2">
+              {latest.reservationUrl && (
+                <a
+                  href={latest.reservationUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="squish flex min-h-9 flex-1 items-center justify-center gap-1 rounded-full bg-gradient-to-r from-primary-soft to-primary px-3 text-xs font-bold text-white shadow-card"
+                >
+                  <span>{resInfo?.emoji ?? '📅'}</span>
+                  예약 바로가기
+                  <ExternalLink size={12} />
+                </a>
+              )}
+              <Link
+                to="/shared"
+                className={`squish flex min-h-9 items-center justify-center rounded-full px-3.5 text-xs font-bold ${
+                  latest.reservationUrl
+                    ? 'border border-line bg-surface text-ink'
+                    : 'flex-1 bg-primary text-white shadow-card'
+                }`}
+              >
+                공유함 열기
+              </Link>
+            </div>
+          </section>
+        )
+      })()}
 
       {visits.length === 0 ? (
         <EmptyState

@@ -3,9 +3,34 @@ import { useEffect, useState } from 'react'
 import { qk, queryClient } from '../lib/queryClient'
 import { isDemo, isSupabaseConfigured, supabase } from '../lib/supabase'
 import { coupleRepository, profileRepository } from '../repositories/coupleRepository'
+import { sharedPlaceRepository, type SharedPlaceListResult } from '../repositories/sharedPlaceRepository'
 import { signPhotoById, signPhotoPaths, visitRepository } from '../repositories/visitRepository'
-import type { CoupleProfile, Membership, PlaceVisit, Profile } from '../types'
+import { showLocalNotification } from '../lib/notifications'
+import type { CoupleProfile, Membership, PartnerId, PlaceVisit, Profile, SharedPlace } from '../types'
 import { useSession } from './auth'
+
+/** 짝꿍이 새 장소를 실시간으로 공유했을 때 앱 내 상단 알림 배너에 전달하는 페이로드 */
+export interface IncomingSharedAlert {
+  id: string
+  placeName: string
+  note: string
+  reservationUrl?: string
+  mapUrl?: string
+  senderSlot: PartnerId
+}
+
+const incomingAlertListeners = new Set<(alert: IncomingSharedAlert) => void>()
+
+export function subscribeIncomingSharedAlert(cb: (alert: IncomingSharedAlert) => void): () => void {
+  incomingAlertListeners.add(cb)
+  return () => {
+    incomingAlertListeners.delete(cb)
+  }
+}
+
+function emitIncomingSharedAlert(alert: IncomingSharedAlert) {
+  for (const cb of incomingAlertListeners) cb(alert)
+}
 
 // 모든 훅은 로딩 중엔 undefined, 없으면 null 을 돌려준다.
 // 짝꿍이 바꾼 내용은 RealtimeSync 가 쿼리를 새로 고쳐서 자동으로 반영된다.
@@ -97,6 +122,38 @@ export function useVisit(id: string | undefined): PlaceVisit | null | undefined 
   return visits.find((v) => v.id === id) ?? null
 }
 
+/** 가기 전 공유·예약함 목록 (undefined = 로딩 중) */
+export function useSharedPlacesQuery() {
+  const m = useMembership()
+  const q = useQuery({
+    queryKey: qk.sharedPlaces(m?.coupleId),
+    enabled: !!m,
+    queryFn: () => sharedPlaceRepository.list(m!.coupleId),
+  })
+  return { m, q }
+}
+
+export function useSharedPlaces(): SharedPlace[] | undefined {
+  const { m, q } = useSharedPlacesQuery()
+  if (m === null) return []
+  return q.data?.items
+}
+
+export function useSharedPlace(id: string | undefined): SharedPlace | null | undefined {
+  const items = useSharedPlaces()
+  if (!id) return null
+  if (items === undefined) return undefined
+  return items.find((item) => item.id === id) ?? null
+}
+
+/** 짝꿍이 보낸 뒤 아직 확인하지 않은 공유 장소 목록 (1순위 앱 내 알림용) */
+export function useUnreadSharedPlaces(): SharedPlace[] {
+  const items = useSharedPlaces()
+  const m = useMembership()
+  if (!items || !m) return []
+  return items.filter((item) => item.status === 'saved' && item.createdBySlot !== m.slot && !item.seenByPartnerAt)
+}
+
 /** 사진 id → 표시용 URL (서명 URL은 1시간 유효. 보통은 useVisits 가 채워주고, 없을 때만 따로 받는다) */
 export function usePhotoUrl(photoId: string | undefined): string | undefined {
   const q = useQuery({
@@ -138,6 +195,7 @@ export function useBlobUrl(blob: Blob | undefined | null): string | undefined {
 export function RealtimeSync() {
   const me = useMe()
   const coupleId = me?.membership?.coupleId
+  const mySlot = me?.membership?.slot
   const userId = me?.userId
   useEffect(() => {
     if (!isSupabaseConfigured || !userId) return
@@ -153,12 +211,36 @@ export function RealtimeSync() {
     if (coupleId) {
       const invCouple = () => queryClient.invalidateQueries({ queryKey: qk.couple(coupleId) })
       const invVisits = () => queryClient.invalidateQueries({ queryKey: qk.visits(coupleId) })
+      const invShared = () => queryClient.invalidateQueries({ queryKey: qk.sharedPlaces(coupleId) })
       const byCouple = `couple_id=eq.${coupleId}`
       // INSERT/UPDATE 는 RLS 에 더해 우리 커플 필터까지 걸어서 받는다
       for (const table of ['visits', 'reviews', 'photos']) {
         on(table, 'INSERT', byCouple, invVisits)
         on(table, 'UPDATE', byCouple, invVisits)
       }
+      on('shared_places', 'INSERT', byCouple, ({ new: row }) => {
+        invShared()
+        const senderSlot = row.created_by_slot as PartnerId | undefined
+        if (senderSlot && mySlot && senderSlot !== mySlot) {
+          const placeName = String(row.place_name ?? '새 장소')
+          const note = String(row.note ?? '')
+          const reservationUrl = typeof row.reservation_url === 'string' ? row.reservation_url : undefined
+          const mapUrl = typeof row.map_url === 'string' ? row.map_url : undefined
+          emitIncomingSharedAlert({
+            id: String(row.id ?? ''),
+            placeName,
+            note,
+            reservationUrl,
+            mapUrl,
+            senderSlot,
+          })
+          const couple = queryClient.getQueryData<CoupleProfile>(qk.couple(coupleId))
+          const senderName = couple?.partners[senderSlot]?.name ?? '짝꿍'
+          const body = note ? `${placeName} — ${note}` : `${placeName} 확인해봐!`
+          void showLocalNotification(`💌 ${senderName}가 장소를 공유했어!`, body, reservationUrl ?? './shared')
+        }
+      })
+      on('shared_places', 'UPDATE', byCouple, invShared)
       on('couple_members', 'INSERT', byCouple, invCouple)
       on('couples', 'UPDATE', `id=eq.${coupleId}`, invCouple)
       // profiles 는 RLS 로 나·짝꿍 행만 온다
@@ -170,6 +252,7 @@ export function RealtimeSync() {
       // DELETE 는 Supabase 가 필터·RLS 를 적용하지 못하고 기본키만 보낸다.
       // 그래서 받은 id 가 우리 캐시에 있을 때만 새로 고친다 (남의 삭제로 재조회가 일어나지 않게)
       const cached = () => queryClient.getQueryData<PlaceVisit[]>(qk.visits(coupleId)) ?? []
+      const cachedShared = () => queryClient.getQueryData<SharedPlaceListResult>(qk.sharedPlaces(coupleId))?.items ?? []
       on('visits', 'DELETE', undefined, ({ old }) => {
         if (cached().some((v) => v.id === old.id)) invVisits()
       })
@@ -179,12 +262,15 @@ export function RealtimeSync() {
       on('photos', 'DELETE', undefined, ({ old }) => {
         if (cached().some((v) => v.photoIds.includes(old.id as string))) invVisits()
       })
+      on('shared_places', 'DELETE', undefined, ({ old }) => {
+        if (cachedShared().some((s) => s.id === old.id)) invShared()
+      })
     }
     channel.subscribe()
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [coupleId, userId])
+  }, [coupleId, mySlot, userId])
   return null
 }
 

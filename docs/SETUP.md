@@ -53,3 +53,10 @@
 - **공통 Supabase Callback URL**: `https://qusbstzjndarkresmsqt.supabase.co/auth/v1/callback`
 - **Google**: Google Cloud Console → API 및 서비스 → 사용자 인증 정보 → OAuth 2.0 클라이언트 ID(웹) 생성(승인된 리디렉션 URI에 위 Callback URL 추가) → Supabase **Authentication → Sign In / Providers → Google** ON 후 Client ID / Client Secret 입력.
 - **카카오**: 이미 만들어 둔 카카오 앱(`또갈래`, ID `1692790`) → **[제품 설정] → [카카오 로그인]** 활성화 ON + Redirect URI에 위 Callback URL 추가 + **[동의항목]** 닉네임·이메일 설정 → Supabase **Authentication → Sign In / Providers → Kakao** ON 후 REST API 키(Client ID) / Client Secret 입력.
+
+## E. 2026-12-14 서버 마무리 (완료)
+- 카카오 배포용 JS 키 허용 도메인에 `https://ttogallae.vercel.app` 추가 (SDK 응답으로 확인)
+- 최신 `schema.sql` 실서버 적용: 공유함 작성자 위조·남 커플 기록 연결 차단, 컬럼 단위 update, 링크 http(s)만, `push_sent_at`
+- Supabase Redirect URLs에 `https://ttogallae.vercel.app/**` 추가
+- 실서버 재시험 통과 후 테스트 계정·테스트 기록장 전부 삭제 (실제 계정 2개, 기록장 1개만 남음)
+- 관리 토큰은 프로젝트 1개·Database와 Auth config 읽기쓰기·24시간 만료로 만들었고, 로컬 파일은 삭제함

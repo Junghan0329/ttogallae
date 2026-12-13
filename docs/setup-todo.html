@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>또갈래 설정 할 일</title>
+<style>
+  :root {
+    --bg: #fff7f9; --card: #ffffff; --ink: #3b2a30; --muted: #8a7179; --line: #f3d9e1;
+    --pink: #ec4e7d; --pink-soft: #ffe3ec; --sage: #3f8f6b; --sage-soft: #e3f4ec; --amber: #b7791f; --amber-soft: #fdf1dc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1d1518; --card: #271d21; --ink: #f6e9ee; --muted: #b79ca6; --line: #3d2c33;
+      --pink: #ff7fa3; --pink-soft: #3a2029; --sage: #7fd1aa; --sage-soft: #1f3129; --amber: #f0c36b; --amber-soft: #352a17;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; word-break: keep-all; }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 16px 60px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .progress { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; margin-bottom: 24px; }
+  .progress > i { display: block; height: 100%; width: 0; background: var(--pink); transition: width .3s; }
+  h2 { font-size: 16px; margin: 28px 0 10px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+  .card.done { opacity: .55; }
+  .head { display: flex; gap: 10px; align-items: flex-start; }
+  .head input { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--pink); flex: none; }
+  .head h3 { margin: 0; font-size: 16px; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 99px; padding: 1px 9px; margin-left: 6px; vertical-align: 2px; }
+  .must { background: var(--pink-soft); color: var(--pink); }
+  .opt { background: var(--amber-soft); color: var(--amber); }
+  .me { background: var(--sage-soft); color: var(--sage); }
+  .why { color: var(--muted); margin: 4px 0 10px 32px; font-size: 14px; }
+  ol { margin: 0 0 0 32px; padding-left: 18px; }
+  li { margin: 3px 0; }
+  code { background: var(--pink-soft); color: var(--ink); padding: 1px 6px; border-radius: 6px; font-size: 13px; word-break: break-all; }
+  a.btn { display: inline-block; margin: 10px 0 0 32px; background: var(--pink); color: #fff; text-decoration: none; font-weight: 700; padding: 9px 16px; border-radius: 99px; }
+  a.btn.ghost { background: transparent; color: var(--pink); border: 1.5px solid var(--pink); margin-left: 8px; }
+  .copy { cursor: pointer; border: 0; background: var(--line); color: var(--ink); border-radius: 8px; padding: 2px 8px; font-size: 12px; margin-left: 4px; }
+  .note { background: var(--sage-soft); border-radius: 12px; padding: 12px 14px; font-size: 14px; }
+  .warn { background: var(--amber-soft); border-radius: 12px; padding: 10px 14px; font-size: 14px; margin: 10px 0 0 32px; }
+  @media (max-width: 480px) { .why, ol, .warn { margin-left: 0; } a.btn { margin-left: 0; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>또갈래 설정 할 일 💗</h1>
+  <p class="sub">2026-12-14 · 로그인이 필요한 건 네가, 그 뒤 작업은 클로드가 할게. 체크하면 이 브라우저에 기억돼.</p>
+  <div class="progress"><i id="bar"></i></div>
+
+  <h2>지금 해줘 (네가 로그인해서 하는 것)</h2>
+
+  <section class="card" data-id="kakao-domain">
+    <div class="head"><input type="checkbox" /><h3>① 카카오: Vercel 주소에서 지도 뜨게 하기 <span class="tag must">필수 · 1분</span></h3></div>
+    <p class="why">배포용 카카오 키가 github.io에서만 허용돼 있어서, Vercel 주소에서는 지도만 안 떠.</p>
+    <ol>
+      <li>아래 버튼으로 카카오 개발자 콘솔 열기 → 로그인</li>
+      <li><b>또갈래</b> 앱(ID 1692790) → <b>앱 → 플랫폼 키</b> → <b>JavaScript 키</b> 중 <b>배포용</b>(github.io가 들어 있는 것)</li>
+      <li>허용 도메인(JavaScript SDK 도메인)에 추가: <code>https://ttogallae.vercel.app</code> <button class="copy" data-copy="https://ttogallae.vercel.app">복사</button></li>
+      <li>저장. <b>개발용 키(localhost)는 건드리지 마</b></li>
+    </ol>
+    <a class="btn" href="https://developers.kakao.com/console/app/1692790" target="_blank" rel="noopener">카카오 콘솔 열기</a>
+  </section>
+
+  <section class="card" data-id="sb-token">
+    <div class="head"><input type="checkbox" /><h3>② Supabase: 클로드용 임시 토큰 만들기 <span class="tag must">필수 · 2분</span></h3></div>
+    <p class="why">이 토큰 하나로 클로드가 창 안 띄우고 ③을 전부 처리해. 앱이나 둘 사이 공유와는 상관없고, 다 쓰면 지워도 돼.</p>
+    <ol>
+      <li>아래 버튼 → Supabase 로그인(GitHub) → <b>Generate new token</b></li>
+      <li>이름: <code>ttogallae-claude</code> <button class="copy" data-copy="ttogallae-claude">복사</button>, 만료는 가장 짧게(1일 등)</li>
+      <li>만들어진 토큰을 복사 → 같이 열린 <b>메모장(.sbtoken)</b>에 붙여넣고 저장(Ctrl+S)</li>
+      <li>클로드한테 "토큰 넣었어"라고 말하기</li>
+    </ol>
+    <div class="warn">토큰은 채팅창에 붙여넣지 마. 파일 <code>데이트 어플 만들기\.sbtoken</code>은 git에 안 올라가게 막아뒀고, 클로드가 쓰고 나면 지울게.</div>
+    <a class="btn" href="https://supabase.com/dashboard/account/tokens" target="_blank" rel="noopener">Supabase 토큰 페이지 열기</a>
+  </section>
+
+  <h2>토큰 받으면 클로드가 할 것 (네가 할 건 없음)</h2>
+  <section class="card" data-id="claude-sb">
+    <div class="head"><input type="checkbox" /><h3>③ 서버 마무리 <span class="tag me">클로드 · 5분</span></h3></div>
+    <ol>
+      <li>최신 <code>schema.sql</code> 실서버 반영 (공유함 작성자 위조 차단, 링크 형식 검사, 알림 1회 발송 칸)</li>
+      <li>로그인 돌아올 주소 허용 목록에 <code>https://ttogallae.vercel.app/**</code> 추가</li>
+      <li>테스트 계정 8개(<code>ttogallae.e2e.*@example.com</code>)와 테스트 기록장 삭제</li>
+      <li>실서버에서 보안 규칙 다시 시험 → 결과 보고, 토큰 파일 삭제</li>
+    </ol>
+  </section>
+
+  <h2>권장 / 선택</h2>
+
+  <section class="card" data-id="vercel-2fa">
+    <div class="head"><input type="checkbox" /><h3>④ Vercel 2단계 인증 켜기 <span class="tag opt">권장 · 3분</span></h3></div>
+    <p class="why">Vercel이 계정 보호용으로 권장했어. 인증 앱(구글 OTP 등)으로 켜면 돼.</p>
+    <a class="btn" href="https://vercel.com/account/settings/authentication" target="_blank" rel="noopener">Vercel 보안 설정 열기</a>
+  </section>
+
+  <section class="card" data-id="kakao-login">
+    <div class="head"><input type="checkbox" /><h3>⑤ 카카오 로그인 켜기 <span class="tag opt">선택 · 10분</span></h3></div>
+    <p class="why">켜면 로그인 화면에 "카카오로 계속하기"가 자동으로 나타나(앱 코드 수정 없음). 안 켜도 이메일로 잘 돼.</p>
+    <ol>
+      <li>카카오 콘솔 → 또갈래 앱 → <b>카카오 로그인</b> 활성화 ON</li>
+      <li>Redirect URI 추가: <code>https://qusbstzjndarkresmsqt.supabase.co/auth/v1/callback</code> <button class="copy" data-copy="https://qusbstzjndarkresmsqt.supabase.co/auth/v1/callback">복사</button></li>
+      <li>동의항목: 닉네임(필수), 이메일(선택 가능하면)</li>
+      <li>보안 → Client Secret 발급·활성화</li>
+      <li>Supabase → Authentication → Sign In / Providers → <b>Kakao</b> ON → REST API 키와 Client Secret 입력 → 저장</li>
+    </ol>
+    <a class="btn" href="https://developers.kakao.com/console/app/1692790" target="_blank" rel="noopener">카카오 콘솔</a>
+    <a class="btn ghost" href="https://supabase.com/dashboard/project/qusbstzjndarkresmsqt/auth/providers" target="_blank" rel="noopener">Supabase 로그인 공급자</a>
+  </section>
+
+  <section class="card" data-id="google-login">
+    <div class="head"><input type="checkbox" /><h3>⑥ 구글 로그인 켜기 <span class="tag opt">선택 · 15분</span></h3></div>
+    <ol>
+      <li>Google Cloud Console → API 및 서비스 → 사용자 인증 정보 → <b>OAuth 클라이언트 ID(웹)</b> 만들기</li>
+      <li>승인된 리디렉션 URI: 위 ⑤의 Callback 주소와 같음</li>
+      <li>Supabase → Providers → <b>Google</b> ON → Client ID / Secret 입력</li>
+    </ol>
+    <a class="btn" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud 열기</a>
+  </section>
+
+  <section class="card" data-id="ios-ics">
+    <div class="head"><input type="checkbox" /><h3>⑦ 아이폰에서 캘린더 알람 확인 <span class="tag opt">테스트 때</span></h3></div>
+    <p class="why">사파리에서 앱을 "홈 화면에 추가"한 뒤, 공유함에 예약 오픈 시각을 넣고 저장 → 캘린더 알람 파일이 열리는지 봐줘. 안 열리면 대안 만들게.</p>
+  </section>
+
+  <h2>테스트 주소</h2>
+  <div class="note">
+    · Vercel: <a href="https://ttogallae.vercel.app" target="_blank" rel="noopener">ttogallae.vercel.app</a> (①을 하면 지도도 떠)<br />
+    · GitHub Pages: <a href="https://junghan0329.github.io/ttogallae/" target="_blank" rel="noopener">junghan0329.github.io/ttogallae</a> (지금도 지도 됨)<br />
+    · 지금은 이메일로 가입해서 테스트해줘. 두 계정 → 한 명이 기록장 만들기 → 초대 코드로 연결.
+  </div>
+</main>
+<script>
+  const KEY = 'ttogallae.setupTodo'
+  let state = {}
+  try { state = JSON.parse(localStorage.getItem(KEY) || '{}') } catch {}
+  const cards = [...document.querySelectorAll('.card[data-id]')]
+  const bar = document.getElementById('bar')
+  function render() {
+    let done = 0
+    for (const c of cards) {
+      const on = !!state[c.dataset.id]
+      c.querySelector('input').checked = on
+      c.classList.toggle('done', on)
+      if (on) done++
+    }
+    bar.style.width = (done / cards.length * 100) + '%'
+  }
+  for (const c of cards) {
+    c.querySelector('input').addEventListener('change', (e) => {
+      state[c.dataset.id] = e.target.checked
+      try { localStorage.setItem(KEY, JSON.stringify(state)) } catch {}
+      render()
+    })
+  }
+  for (const b of document.querySelectorAll('.copy')) {
+    b.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = '복사됨!'; setTimeout(() => (b.textContent = '복사'), 1200) } catch {}
+    })
+  }
+  render()
+</script>
+</body>
+</html>

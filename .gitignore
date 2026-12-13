@@ -5,3 +5,6 @@ dist
 .env.*
 !.env.example
 .DS_Store
+
+# Supabase 임시 관리 토큰 (절대 커밋 금지)
+.sbtoken

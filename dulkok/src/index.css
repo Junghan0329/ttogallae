@@ -45,9 +45,13 @@
     -webkit-text-size-adjust: 100%;
     width: 100%;
     max-width: 100%;
-    overflow-x: clip;
     overscroll-behavior-x: none;
     touch-action: pan-y;
+  }
+  /* 좌우 흔들림 막기는 body 에만. html 에 걸면 body 의 overflow 가 화면으로 전달되지 않아서
+     모달이 거는 body.style.overflow = 'hidden' 스크롤 잠금이 안 먹는다 */
+  body {
+    overflow-x: clip;
   }
   /* iOS 사파리 입력창 포커스 시 자동 확대 방지 */
   @media (pointer: coarse) {

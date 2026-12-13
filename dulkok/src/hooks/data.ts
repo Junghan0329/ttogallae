@@ -48,7 +48,7 @@ function extractSuggestedName(meta: Record<string, unknown> | undefined): string
   for (const key of ['name', 'full_name', 'preferred_username', 'nickname']) {
     const val = meta[key]
     if (typeof val === 'string' && val.trim()) {
-      return val.trim().slice(0, 10)
+      return Array.from(val.trim()).slice(0, 10).join('') // 이모지가 반으로 잘리지 않게 글자 단위로
     }
   }
   return undefined
@@ -255,7 +255,13 @@ export function RealtimeSync() {
           const couple = queryClient.getQueryData<CoupleProfile>(qk.couple(coupleId))
           const senderName = couple?.partners[senderSlot]?.name ?? '짝꿍'
           const body = note ? `${placeName} — ${note}` : `${placeName} 확인해봐!`
-          void showLocalNotification(`💌 ${senderName}가 장소를 공유했어!`, body, reservationUrl ?? './shared')
+          // tag 를 Web Push(send-push)와 같은 shared-<id> 로 맞춰서 알림이 두 번 쌓이지 않게
+          void showLocalNotification(
+            `💌 ${senderName}가 장소를 공유했어!`,
+            body,
+            reservationUrl ?? './shared',
+            `shared-${String(row.id ?? '')}`,
+          )
         }
       })
       on('shared_places', 'UPDATE', byCouple, invShared)

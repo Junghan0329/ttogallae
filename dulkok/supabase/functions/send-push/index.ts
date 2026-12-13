@@ -51,6 +51,19 @@ Deno.serve(async (req) => {
       return new Response('Forbidden', { status: 403, headers: corsHeaders })
     }
 
+    // 같은 공유로 여러 번 불러도 한 번만 보낸다 (push_sent_at 이 비어 있을 때만 원자적으로 차지)
+    const { data: claimed } = await admin
+      .from('shared_places')
+      .update({ push_sent_at: new Date().toISOString() })
+      .eq('id', place.id)
+      .is('push_sent_at', null)
+      .select('id')
+    if (!claimed?.length) {
+      return new Response(JSON.stringify({ skipped: 'already-sent' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
     const { data: senderProfile } = await admin.from('profiles').select('name').eq('id', user.id).single()
     const { data: subs } = await admin
       .from('push_subscriptions')

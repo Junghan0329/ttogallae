@@ -24,6 +24,25 @@ export const supabase: SupabaseClient = createClient(
 
 export const PHOTO_BUCKET = 'photos'
 
+export type OAuthProvider = 'google' | 'kakao'
+
+/**
+ * Supabase 에서 켜 둔 소셜 로그인 공급자 목록 (공개 설정 API).
+ * 꺼진 공급자 버튼을 누르면 앱 밖 JSON 오류 화면으로 튕기므로, 켜진 것만 버튼을 보여주려고 쓴다.
+ * 못 읽으면 빈 목록 = 버튼 숨김.
+ */
+export async function fetchEnabledOAuthProviders(): Promise<OAuthProvider[]> {
+  if (!isSupabaseConfigured) return []
+  try {
+    const res = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: anonKey! } })
+    if (!res.ok) return []
+    const json = (await res.json()) as { external?: Record<string, boolean> }
+    return (['kakao', 'google'] as const).filter((p) => json.external?.[p] === true)
+  } catch {
+    return []
+  }
+}
+
 /** Supabase/PostgREST 오류를 사용자에게 보여줄 한국어 문장으로 */
 export function errorMessage(e: unknown): string {
   const msg = (e as { message?: string })?.message ?? String(e)

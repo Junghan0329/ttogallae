@@ -123,6 +123,15 @@ create table if not exists public.shared_places (
   updated_at timestamptz not null default now()
 );
 create index if not exists shared_places_couple_created_idx on public.shared_places (couple_id, created_at desc);
+-- 잠금화면 푸시를 이미 보냈는지 (send-push 가 한 번만 보내게). 클라이언트는 못 고친다 (아래 컬럼 단위 grant)
+alter table public.shared_places add column if not exists push_sent_at timestamptz;
+-- 링크는 http(s) 만. API 로 직접 넣어도 intent: / javascript: 같은 값이 저장되지 않게
+alter table public.shared_places drop constraint if exists shared_places_map_url_scheme;
+alter table public.shared_places add constraint shared_places_map_url_scheme
+  check (map_url is null or map_url ~* '^https?://');
+alter table public.shared_places drop constraint if exists shared_places_reservation_url_scheme;
+alter table public.shared_places add constraint shared_places_reservation_url_scheme
+  check (reservation_url is null or reservation_url ~* '^https?://');
 
 -- 잠금화면 Web Push 구독 (선택: 3순위 알림 켠 기기만 저장)
 create table if not exists public.push_subscriptions (
@@ -333,6 +342,10 @@ grant usage on schema public to anon, authenticated;
 revoke all on public.profiles, public.visits, public.photos, public.reviews, public.shared_places, public.push_subscriptions from anon;
 grant select, insert, update on public.profiles to authenticated;
 grant select, insert, update, delete on public.visits, public.photos, public.reviews, public.shared_places, public.push_subscriptions to authenticated;
+-- shared_places 는 작성자(created_by, created_by_slot)·커플·푸시 발송 기록을 고칠 수 없게 컬럼 단위로만 update 허용
+revoke update on public.shared_places from authenticated;
+grant update (place_name, region, address, map_url, reservation_url, note, open_at, source, seen_by_partner_at, status, converted_visit_id)
+  on public.shared_places to authenticated;
 
 -- profiles: 나와 내 짝꿍 것만 보기, 내 것만 만들기/고치기
 drop policy if exists profiles_select on public.profiles;
@@ -407,7 +420,15 @@ create policy shared_places_select on public.shared_places for select to authent
   using (couple_id = public.my_couple_id());
 drop policy if exists shared_places_insert on public.shared_places;
 create policy shared_places_insert on public.shared_places for insert to authenticated
-  with check (couple_id = public.my_couple_id() and created_by_slot = public.my_slot());
+  with check (
+    couple_id = public.my_couple_id()
+    and created_by_slot = public.my_slot()
+    and created_by = auth.uid() -- 짝꿍 명의로 만들 수 없게 (send-push 가 created_by 로 권한을 본다)
+    and (
+      converted_visit_id is null
+      or exists (select 1 from public.visits v where v.id = converted_visit_id and v.couple_id = public.my_couple_id())
+    )
+  );
 drop policy if exists shared_places_update on public.shared_places;
 create policy shared_places_update on public.shared_places for update to authenticated
   using (couple_id = public.my_couple_id())

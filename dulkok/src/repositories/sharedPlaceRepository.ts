@@ -61,7 +61,8 @@ function toSharedPlace(r: SharedPlaceRow): SharedPlace {
 export function isMissingSharedTableError(err: unknown): boolean {
   const e = err as { code?: string; message?: string } | null
   if (!e) return false
-  return e.code === '42P01' || e.code === 'PGRST205' || /shared_places/i.test(e.message ?? '')
+  // 테이블이 아예 없을 때만. 권한·제약 위반 메시지에도 테이블 이름이 들어가니 메시지로는 판정하지 않는다
+  return e.code === '42P01' || e.code === 'PGRST205'
 }
 
 function cleanUrl(raw?: string): string | null {

@@ -152,10 +152,9 @@ function VisitForm({ couple, visit, fromShared }: { couple: CoupleProfile; visit
     if (p.region) setRegion(p.region.slice(0, 20))
     if (p.address) setAddress(p.address.slice(0, 80))
     if (p.note && !infoNote.trim()) setInfoNote(p.note.slice(0, 120))
-    if (typeof p.lat === 'number' && typeof p.lng === 'number') {
-      setPos({ lat: p.lat, lng: p.lng })
-      setKakaoPlaceId(undefined)
-    }
+    // 다른 장소를 가져왔으니 예전 카카오 장소 id 는 버리고, 좌표를 못 찾았으면 예전 핀도 지운다
+    setKakaoPlaceId(undefined)
+    setPos(typeof p.lat === 'number' && typeof p.lng === 'number' ? { lat: p.lat, lng: p.lng } : null)
     const toAdd = [p.reservationUrl, p.mapUrl]
       .map((u) => (u ? normalizeUrl(u) : null))
       .filter((u): u is string => Boolean(u))

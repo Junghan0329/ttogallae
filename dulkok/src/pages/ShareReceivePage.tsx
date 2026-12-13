@@ -52,7 +52,8 @@ function ShareForm({ existing }: { existing?: SharedPlace }) {
   const isEdit = Boolean(existing)
 
   // 안드로이드 share_target URL 파라미터 또는 로그인 전 임시 저장분 파싱
-  const initialParsed = useMemo(() => {
+  // useState 초기화 함수라서 딱 한 번만 실행된다 (takePendingShare 는 임시 저장분을 지우는 부수효과가 있음)
+  const [initialParsed] = useState(() => {
     if (existing) return null
     const title = searchParams.get('title') ?? ''
     const text = searchParams.get('text') ?? ''
@@ -65,7 +66,7 @@ function ShareForm({ existing }: { existing?: SharedPlace }) {
       return parseSharedText(pending)
     }
     return null
-  }, [existing, searchParams])
+  })
 
   const [pasteBox, setPasteBox] = useState('')
   const [pasteFeedback, setPasteFeedback] = useState<string | null>(
@@ -155,8 +156,9 @@ function ShareForm({ existing }: { existing?: SharedPlace }) {
             placeName,
             region,
             address,
-            mapUrl: cleanMap,
-            reservationUrl: cleanRes,
+            // 빈 값은 ''로 넘겨야 저장소가 '지움'으로 처리한다 (undefined 는 '안 바꿈')
+            mapUrl: cleanMap ?? '',
+            reservationUrl: cleanRes ?? '',
             note,
             openAt: openAtIso,
           },

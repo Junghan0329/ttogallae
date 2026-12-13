@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { disableDeviceNotifications } from '../lib/notifications'
 import { queryClient } from '../lib/queryClient'
 import { demoView, isDemo, isSupabaseConfigured, supabase } from '../lib/supabase'
 
@@ -44,6 +45,10 @@ export function useSession(): Session | null | undefined {
 
 /** 로그아웃. 오프라인이라 서버 세션을 못 끊으면 이 기기에서만이라도 로그아웃한다 */
 export async function signOut() {
+  // 이 기기의 푸시 구독을 먼저 지운다. 안 그러면 같은 폰에서 다른 계정으로 바꿔도
+  // 이전 계정 짝꿍의 알림이 계속 오고, 새 계정은 같은 endpoint 행을 못 덮어써서 알림 켜기가 실패한다
+  const userId = (await supabase.auth.getSession()).data.session?.user.id
+  if (userId) await disableDeviceNotifications(userId)
   const { error } = await supabase.auth.signOut()
   if (error) await supabase.auth.signOut({ scope: 'local' })
 }

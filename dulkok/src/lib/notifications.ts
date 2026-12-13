@@ -156,7 +156,12 @@ export async function disableDeviceNotifications(userId: string): Promise<void> 
 }
 
 /** 기기 알림 권한이 켜져 있을 때 즉시 OS 알림 표시 */
-export async function showLocalNotification(title: string, body: string, url = './shared') {
+export async function showLocalNotification(
+  title: string,
+  body: string,
+  url = './shared',
+  tag = 'ttogallae-shared-place',
+) {
   if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return
   try {
     if ('serviceWorker' in navigator) {
@@ -166,7 +171,7 @@ export async function showLocalNotification(title: string, body: string, url = '
           body,
           icon: `${import.meta.env.BASE_URL}icon.svg`,
           badge: `${import.meta.env.BASE_URL}icon.svg`,
-          tag: 'ttogallae-shared-place',
+          tag,
           data: { url },
         })
         return

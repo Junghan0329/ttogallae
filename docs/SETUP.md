@@ -48,6 +48,8 @@
 
 ## D. 소셜 로그인 (Google · 카카오) 활성화 방법
 앱 화면(`LoginPage`)에 구글·카카오 간편 로그인 버튼이 이미 연결되어 있다. Supabase 대시보드에서 원하는 공급자만 켜면 바로 동작한다.
+- 로그인 화면의 카카오·구글 버튼은 **Supabase에서 켜진 공급자만 자동으로 보인다** (`/auth/v1/settings` 확인). 켜기 전엔 숨겨져 있으니 앱 코드는 안 고쳐도 된다.
+- 돌아올 주소는 위 A절 Redirect URLs(`https://junghan0329.github.io/ttogallae/**`)가 있어야 초대 링크(`/join?code=`)로 정확히 돌아온다.
 - **공통 Supabase Callback URL**: `https://qusbstzjndarkresmsqt.supabase.co/auth/v1/callback`
 - **Google**: Google Cloud Console → API 및 서비스 → 사용자 인증 정보 → OAuth 2.0 클라이언트 ID(웹) 생성(승인된 리디렉션 URI에 위 Callback URL 추가) → Supabase **Authentication → Sign In / Providers → Google** ON 후 Client ID / Client Secret 입력.
 - **카카오**: 이미 만들어 둔 카카오 앱(`또갈래`, ID `1692790`) → **[제품 설정] → [카카오 로그인]** 활성화 ON + Redirect URI에 위 Callback URL 추가 + **[동의항목]** 닉네임·이메일 설정 → Supabase **Authentication → Sign In / Providers → Kakao** ON 후 REST API 키(Client ID) / Client Secret 입력.

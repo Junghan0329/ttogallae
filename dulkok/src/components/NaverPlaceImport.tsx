@@ -38,6 +38,8 @@ export function NaverPlaceImport({
   const [feedback, setFeedback] = useState<string | null>(null)
   const onCloseRef = useRef(onClose)
   const geocodeSeqRef = useRef(0)
+  const geocodeTimerRef = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(geocodeTimerRef.current), [])
 
   useEffect(() => {
     onCloseRef.current = onClose
@@ -73,14 +75,20 @@ export function NaverPlaceImport({
       setFeedback('장소명이나 링크를 찾지 못했어. 네이버 지도에서 [공유 → 링크 복사]한 내용을 붙여넣어줘')
     }
 
+    // 새 입력이 오면 이전 주소 변환 결과는 무조건 버린다 (주소 없는 글로 바뀐 경우 포함)
+    const seq = ++geocodeSeqRef.current
+    window.clearTimeout(geocodeTimerRef.current)
     if (next.address) {
-      const seq = ++geocodeSeqRef.current
+      const address = next.address
       setGeocoding(true)
-      void geocodeAddress(next.address).then((found) => {
-        if (seq !== geocodeSeqRef.current) return
-        setGeocoding(false)
-        setCoords(found)
-      })
+      // 글자를 칠 때마다 카카오 쿼터를 쓰지 않게 잠깐 멈췄을 때만 변환
+      geocodeTimerRef.current = window.setTimeout(() => {
+        void geocodeAddress(address).then((found) => {
+          if (seq !== geocodeSeqRef.current) return
+          setGeocoding(false)
+          setCoords(found)
+        })
+      }, 300)
     } else {
       setGeocoding(false)
     }
@@ -104,7 +112,8 @@ export function NaverPlaceImport({
   }
 
   const openNaverHref = query.trim() ? naverMapUrl(query.trim()) : 'https://map.naver.com/'
-  const canApply = Boolean(parsed && (parsed.placeName || parsed.mapUrl || parsed.reservationUrl))
+  // 좌표를 찾는 중엔 잠깐 기다리게 (안 그러면 좌표 없이 채워짐)
+  const canApply = !geocoding && Boolean(parsed && (parsed.placeName || parsed.mapUrl || parsed.reservationUrl))
 
   function handleApply() {
     if (!parsed) return
@@ -201,7 +210,9 @@ export function NaverPlaceImport({
           {canApply && parsed && (
             <Card className="space-y-2 border-primary-soft bg-primary-tint/35 p-4">
               <p className="text-xs font-bold text-primary-dark">✨ 자동으로 채워질 정보</p>
-              <p className="font-serif text-[19px] text-ink">{parsed.placeName || query.trim() || '(이름 직접 입력)'}</p>
+              <p className="font-serif text-[19px] text-ink">
+                {parsed.placeName || query.trim() || '(이름 직접 입력)'}
+              </p>
               {(parsed.region || parsed.address) && (
                 <p className="flex items-center gap-1 text-xs text-ink-sub">
                   <MapPin size={12} className="shrink-0 text-primary" />

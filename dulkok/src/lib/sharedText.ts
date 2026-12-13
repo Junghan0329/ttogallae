@@ -21,8 +21,16 @@ export interface ParsedSharedPlace {
 const PENDING_SHARE_KEY = 'ttogallae.pendingShare'
 const URL_IN_TEXT_RE = /https?:\/\/[^\s<>()]+/gi
 const SOURCE_TAG_RE = /^\s*\[(?:네이버\s*지도|네이버\s*플레이스|네이버\s*예약|카카오맵|카카오\s*지도|캐치테이블|테이블링)\]\s*/i
-const ADDRESS_RE =
-  /^(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|충청|전북|전남|전라|경북|경남|경상|제주)\S*\s+\S+/
+// 주소 줄 판정: 시·도로 시작 + 행정구역(시/도/구/군) 단어 + 도로명·번지 숫자가 모두 있어야 한다.
+// '서울숲 브런치카페', '제주 흑돼지 본점', '광주식당 2호점' 같은 가게 이름을 주소로 오인하지 않게.
+const ADDRESS_HEAD_RE =
+  /^(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|충청|전북|전남|전라|경북|경남|경상|제주)\S*\s+/
+const ADDRESS_ADMIN_RE = /(?:^|\s)\S*(?:시|도|구|군)\s/
+const ADDRESS_NUMBER_RE = /(?:로|길)\s*\d|\s\d+(?:-\d+)?(?:\s|$)/
+
+export function isAddressLine(line: string): boolean {
+  return ADDRESS_HEAD_RE.test(line) && ADDRESS_ADMIN_RE.test(line) && ADDRESS_NUMBER_RE.test(line)
+}
 
 function stripTrailingPunctuation(raw: string): string {
   return raw.replace(/[),.;!?]+$/, '')
@@ -107,7 +115,7 @@ export function parseSharedText(payload: SharedTextPayload): ParsedSharedPlace {
   const noteParts: string[] = []
 
   for (const line of lines) {
-    if (!address && ADDRESS_RE.test(line)) {
+    if (!address && isAddressLine(line)) {
       address = line.slice(0, 120)
       continue
     }
@@ -182,7 +190,7 @@ export function parseKoreanOpenTime(note: string, now: Date = new Date()): Date 
   let hour: number | null = null
   let minute = 0
 
-  const koreanTime = text.match(/(오전|오후|저녁|밤|낮)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분|\s*(반))?/)
+  const koreanTime = text.match(/(오전|오후|저녁|밤|낮)?\s*(\d{1,2})\s*시(?!간)(?:\s*(\d{1,2})\s*분|\s*(반))?/)
   const colonTime = text.match(/(오전|오후)?\s*(\d{1,2}):(\d{2})/)
 
   if (koreanTime) {

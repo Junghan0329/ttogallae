@@ -86,3 +86,25 @@
    - **E (PC 버전)** — 사용자 원래 계획대로 모바일 실사용 안정화 후 착수
    - **G (잠금화면 Web Push)** — 1·2순위 써 본 뒤 사용자가 원할 때 활성화
    - **L / M / N** — 실사용 피드백에 맞춰 선택 반영
+
+---
+
+## 2차 재검증 (`b5e694a` + Vercel 설정 `4a2acf4`)
+
+- **판정: 통과** (push 및 GitHub Pages / Vercel 배포 진행 가능)
+- **빌드·린트 검증**:
+  - 기본 빌드(GitHub Pages): `npm run build` 통과 → `dist/index.html` 에셋 경로 `/ttogallae/icon.svg`, `/ttogallae/manifest.webmanifest`, `/ttogallae/assets/index-*.js` 정상 확인.
+  - Vercel 빌드(`VERCEL=1 npm run build`): 통과 → `dist/index.html` 에셋 경로 `/icon.svg`, `/manifest.webmanifest`, `/assets/index-*.js` 정상 확인.
+  - `npx oxlint src`: **에러 0 / 경고 12** (모두 기존 경고, 신규 경고 0).
+
+### 항목별 확인 결과
+1. **`NaverPlaceImport` (#1)**: **통과**. 미리보기(`hasParsed`)와 제출 버튼(`canApply = !geocoding && hasParsed`, 문구 `'지도 위치 찾는 중… 💭'`)이 깔끔하게 분리됐고, `processText` 최상단에서 `++geocodeSeqRef.current` + `clearTimeout` 실행 및 빈 칸 시 `setGeocoding(false)`, 언마운트 시 `seq` 증가 + 타이머 정리 모두 정확함.
+2. **`signOut` (#2)**: **통과**. `getSession()`과 `disableDeviceNotifications(userId)`를 하나의 IIFE(`.catch(() => undefined)`)로 묶어 `Promise.race` 2.5초 상한을 걸어 오프라인·지연 네트워크에서도 로그아웃이 멈추지 않음.
+3. **`isAddressLine` (#3)**: **통과**. `ADDRESS_ADMIN_RE`에 `세종` 추가로 단축 세종 주소(`세종 한누리대로 2130` 등) 인식되고, `세종대왕 식당`·`세종 카페 2호점` 같은 가게 이름은 여전히 오인하지 않음.
+4. **nit 3건**: **통과**. `send-push`의 `if (claimErr) throw claimErr`, `LoginPage`의 `enabled: gate === 'signedOut'`, `ShareReceivePage`의 `peekPendingShare` + `useEffect` `clearPendingShare` 분리 모두 깔끔함.
+5. **파서 보완 (C)**: **통과 (소소한 경계 1건 참고)**. 인스타·유튜브·블로그 URL을 `referenceUrls`로 분리해 200자 이내일 때만 `note` 끝에 붙이는 처리와, `밤 12시`의 `nextDay` 처리(`오늘/내일/모레/M월 D일/날짜 없음`) 모두 정상.
+6. **Vercel 설정 (`4a2acf4`)**: **통과**. `vite.config.ts`의 `VERCEL ? '/' : '/ttogallae/'` 분기가 `App.tsx`의 `basename`, `invite.ts`의 `appUrl`, `manifest.webmanifest`의 상대 경로(`./`, `./share`), `sw.js` scope와 모두 일관됨. `vercel.json`의 SPA rewrite(`/(.*) → /index.html`, 정적 파일 우선)와 `/sw.js` `no-cache`, `.vercelignore` 및 `dulkok/.gitignore`(`.env*` + `!.env.example`)도 깔끔함.
+
+### 남은 참고 사항 (배포 차단 아님 · P1 테스트 시 함께 정리 권장)
+- **[Low] `sharedText.ts:280-284` — "오늘과 같은 요일 + 밤 12시" 경계**: 예를 들어 화요일 오후 2시에 `"화요일 밤 12시"`를 쓰면(오늘 밤 자정 = 수요일 0시, 아직 미래), `diff === 0` 판정(281행)이 `done(target)`(+1일) 전에 `target.getTime() <= now.getTime()`을 비교해 7일 뒤(다음 주 수요일 0시)로 밀린다. P1 `vitest` 단위 테스트 추가할 때 `target.getTime() + (nextDay ? 86_400_000 : 0) <= now.getTime()`으로 한 줄 보완하면 완벽하다.
+- **[운영 체크] Vercel 도메인 외부 등록**: `https://ttogallae.vercel.app`에서도 카카오맵과 Supabase 리다이렉트가 동작하려면 카카오 개발자 콘솔(배포용 JS 키 도메인)에 `https://ttogallae.vercel.app`을, Supabase `Redirect URLs`에 `https://ttogallae.vercel.app/**`를 추가해 두면 된다.

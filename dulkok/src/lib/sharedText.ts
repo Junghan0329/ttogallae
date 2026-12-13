@@ -278,7 +278,9 @@ export function parseKoreanOpenTime(note: string, now: Date = new Date()): Date 
     const nextWeek = Boolean(weekdayMatch[1])
     const desired = WEEKDAY_MAP[weekdayMatch[2]]
     let diff = (desired - now.getDay() + 7) % 7
-    if (diff === 0 && target.getTime() <= now.getTime()) diff = 7
+    // 같은 요일이면 이미 지났을 때만 다음 주로 ("화요일 밤 12시"를 화요일 낮에 쓰면 수요일 0시 = 아직 안 지남)
+    const effective = target.getTime() + (nextDay ? 86_400_000 : 0)
+    if (diff === 0 && effective <= now.getTime()) diff = 7
     if (nextWeek && diff < 7) diff += 7
     target.setDate(target.getDate() + diff)
     return done(target)

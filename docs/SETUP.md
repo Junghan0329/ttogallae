@@ -60,3 +60,14 @@
 - Supabase Redirect URLs에 `https://ttogallae.vercel.app/**` 추가
 - 실서버 재시험 통과 후 테스트 계정·테스트 기록장 전부 삭제 (실제 계정 2개, 기록장 1개만 남음)
 - 관리 토큰은 프로젝트 1개·Database와 Auth config 읽기쓰기·24시간 만료로 만들었고, 로컬 파일은 삭제함
+
+## F. 2026-12-14 구글 로그인 상시 활성화 (완료, 전부 무료)
+- Google Cloud 프로젝트 `ttogallae` (결제 계정 연결 없음, "무료로 시작하기·$300 체험판" 미사용)
+- Google 인증 플랫폼: 앱 이름 "또갈래", 대상 "외부", **로고 없음**(로고를 올리면 구글 인증 심사 필요), 기본 범위(openid·email·profile)만
+  - 홈페이지 `https://ttogallae.vercel.app/`, 개인정보처리방침 `https://ttogallae.vercel.app/privacy.html` (`dulkok/public/privacy.html`)
+  - 승인된 도메인: `qusbstzjndarkresmsqt.supabase.co`, `ttogallae.vercel.app`
+  - 게시 상태: **프로덕션 단계** (누구나 구글 로그인 가능, 심사 불필요)
+- OAuth 웹 클라이언트 "또갈래 Supabase": 리디렉션 URI는 Supabase Callback URL 하나
+- Supabase Google 공급자 ON (Client ID·Secret 입력, Skip nonce 꺼짐). 비밀번호는 Google 콘솔 클라이언트 상세에서만 확인·추가 가능
+- 구글 로그인 화면에 "qusbstzjndarkresmsqt.supabase.co(으)로 이동"이 보이는 건 무료 Supabase에선 정상
+- 카카오는 비즈 앱 전환(사용자 본인인증) 뒤에 이메일 동의항목 → Supabase Kakao ON 순서로 남아 있음

@@ -1,0 +1,47 @@
+# 키 연결 체크리스트 (사용자가 할 일)
+
+## A. Supabase (서버·로그인·사진 저장)
+1. https://supabase.com 에 가입하고 **New project**를 만든다.
+   - Region: **Northeast Asia (Seoul)**
+   - Database Password: 아무거나 정해서 **혼자만 보관** (Claude에게 보내지 않는다)
+2. 왼쪽 **SQL Editor → New query**에 `dulkok/supabase/schema.sql` 내용을 통째로 붙여넣고 **Run**을 누른다. "Success"가 나오면 된다.
+3. **Authentication → Sign In / Providers → Email**에서 **Confirm email을 끈다(OFF)**.
+   - 이유: Supabase 기본 메일 서버는 프로젝트 팀 멤버 주소로만 메일을 보내고, 1시간에 2통 제한까지 있다. 켜 두면 여자친구가 가입 인증 메일을 받지 못한다.
+   - 대신 비밀번호 찾기 메일도 같은 이유로 안 갈 수 있다. 둘만 쓰는 앱이니 비밀번호는 잘 기억해 두자. (나중에 필요하면 외부 메일 서버(SMTP)를 붙이면 된다)
+4. **Authentication → URL Configuration**
+   - Site URL: `https://junghan0329.github.io/ttogallae/`
+   - Redirect URLs에 두 개 추가: `https://junghan0329.github.io/ttogallae/**`, `http://localhost:5173/**`
+5. **Project Settings → API Keys**(또는 Data API)에서 두 값을 복사해서 Claude에게 보낸다.
+   - **Project URL** (`https://xxxx.supabase.co`)
+   - **Publishable key** (`sb_publishable_...`) 또는 예전 이름인 **anon public key**. 둘 중 아무거나 된다.
+   - ⚠️ **secret key / service_role key와 DB 비밀번호는 절대 보내지 않는다.**
+
+### A-완료 (2026-12-14) ✅
+- 조직 `ttogallae`(Free), 프로젝트 `ttogallae` — Project URL `https://qusbstzjndarkresmsqt.supabase.co`, 지역 Auto
+- Confirm email OFF (`mailer_autoconfirm: true` API로 확인)
+- `schema.sql` 실행 — public 테이블 7개, RLS 정책 12개, `photos` 버킷, Realtime 6개 테이블. authenticated만 읽기 가능, anon 불가 확인
+- Site URL `https://junghan0329.github.io/ttogallae/`, Redirect URLs `https://junghan0329.github.io/ttogallae/**`, `http://localhost:5173/**`
+- Publishable key(`sb_publishable_-YGd…`)를 `.env.local`의 `VITE_SUPABASE_ANON_KEY`에 넣었다. 배포 때 저장소 변수에도 같은 값
+- 작업 방법: 게임 중 GUI 방해를 피하려고 이 프로젝트 전용·24시간 만료 관리 토큰("ttogallae 초기 설정용 (임시)")을 만들어 관리 API로 처리했다. 로컬 토큰 파일은 삭제했고, 토큰은 24시간 뒤 자동 만료된다(앱은 이 토큰을 쓰지 않는다)
+- 참고: 새 프로젝트는 "Grant API access to new tables automatically"가 기본 OFF라 schema.sql에 테이블 grant를 직접 넣었다
+- 무료 플랜은 7일간 활동이 없으면 일시 정지된다 → 대시보드에서 Restore
+
+## B. 카카오 (지도·장소 검색) — ✅ 2026-12-13 완료
+1. https://developers.kakao.com 에서 **앱 생성** → 앱 이름 또갈래, 카테고리 라이프스타일 (앱 ID 1692790)
+2. **[제품 설정] → [카카오맵] → 사용 설정 ON** (첫 활성화 앱이라 일간 무료 쿼터 대상)
+3. **[앱] → [플랫폼 키] → JavaScript 키**를 둘로 나눴다 (배포된 키를 남이 localhost에서 가져다 쓰지 못하게).
+   - **배포용 (github.io)** (`feedd3…`): JavaScript SDK 도메인 `https://junghan0329.github.io`만. → GitHub 저장소 변수 `VITE_KAKAO_JS_KEY`에 넣는다.
+   - **개발용 (localhost)** (`a553a6…`): `http://localhost:5173`만. → `dulkok/.env.local`의 `VITE_KAKAO_JS_KEY`에 넣었다.
+   - 같은 와이파이의 폰에서 개발 서버(`http://192.168.x.x:5173`)로 지도를 보려면 그 주소도 도메인에 추가해야 한다.
+
+## C. Claude가 하는 일 (키를 받은 뒤)
+- `dulkok/.env.local`을 만든다(커밋되지 않음).
+- GitHub 저장소 `ttogallae`를 만들고 올린 뒤, 저장소 변수(VITE_SUPABASE_URL 등)를 등록하고 Pages 배포를 켠다.
+- 두 계정으로 가입 → 커플 연결 → 기록 → 실시간 반영을 테스트한다.
+- 최종 공유 링크: `https://junghan0329.github.io/ttogallae/`
+
+## 미리보기 모드로 화면 보기 (키 없이, 개발 서버에서만)
+- 커플 연결된 화면: `http://localhost:5173/`
+- 로그인 화면: `http://localhost:5173/?demo=signedout`
+- 온보딩 1단계(프로필): `http://localhost:5173/?demo=noprofile`
+- 온보딩 2단계(커플 연결): `http://localhost:5173/?demo=nocouple`

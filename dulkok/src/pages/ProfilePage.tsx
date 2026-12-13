@@ -1,0 +1,534 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { format } from 'date-fns'
+import { CalendarHeart, Check, Download, Link2, LogOut, Pencil, X } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+import { Card, CoupleHearts, HeartBurst, PartnerAvatar, PrimaryButton, TopBar } from '../components/ui'
+import { signOut } from '../hooks/auth'
+import { setPreferredMapApp, usePreferredMapApp } from '../hooks/mapApp'
+import { useCouple, useMe, useVisits } from '../hooks/data'
+import { useCurrentPartner } from '../hooks/currentPartner'
+import { AVATAR_EMOJIS, CATEGORY_MAP, PARTNER_IDS, PARTNER_THEME } from '../lib/constants'
+import { dayCount, upcomingAnniversaries } from '../lib/dday'
+import { formatDate, formatRating, todayYmd } from '../lib/format'
+import { appUrl } from '../lib/invite'
+import { MAP_APP_IDS, MAP_APPS } from '../lib/mapApps'
+import { qk } from '../lib/queryClient'
+import { copyText } from '../lib/share'
+import { computeCoupleStats } from '../lib/stats'
+import { backupRepository } from '../repositories/backupRepository'
+import { coupleRepository, profileRepository } from '../repositories/coupleRepository'
+import type { CoupleProfile, PartnerId } from '../types'
+
+interface Notice {
+  kind: 'success' | 'error'
+  text: string
+}
+
+export default function ProfilePage() {
+  const couple = useCouple()
+  const visits = useVisits()
+  const me = useMe()
+  const { me: mySlot } = useCurrentPartner()
+  const qc = useQueryClient()
+  const photoCount = visits?.reduce((n, v) => n + v.photoIds.length, 0)
+  const [today] = useState(() => todayYmd())
+
+  // 각자 계정이라 내 애칭·이모지만 고칠 수 있고, 사귄 날은 둘 다 고칠 수 있다
+  const [editing, setEditing] = useState(false)
+  const [myName, setMyName] = useState('')
+  const [myEmoji, setMyEmoji] = useState('🐻')
+  const [annivDate, setAnnivDate] = useState('')
+  const [savingProfile, setSavingProfile] = useState(false)
+
+  const [burst, setBurst] = useState(0)
+  const [busyAction, setBusyAction] = useState<string | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
+
+  const startEditing = (c: CoupleProfile) => {
+    setMyName(c.partners[mySlot].name)
+    setMyEmoji(c.partners[mySlot].avatarEmoji)
+    setAnnivDate(c.anniversaryDate)
+    setEditing(true)
+    setNotice(null)
+  }
+
+  const handleSaveProfile = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!me || !couple) return
+    if (!myName.trim() || !annivDate) {
+      setNotice({ kind: 'error', text: '애칭이랑 사귄 날을 모두 넣어줘' })
+      return
+    }
+    if (annivDate > today) {
+      setNotice({ kind: 'error', text: '사귄 날은 오늘보다 뒤일 수 없어' })
+      return
+    }
+    setSavingProfile(true)
+    try {
+      await profileRepository.saveMine(me.userId, { name: myName, avatarEmoji: myEmoji })
+      if (annivDate !== couple.anniversaryDate) await coupleRepository.updateAnniversary(couple.id, annivDate)
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: qk.me(me.userId) }),
+        qc.invalidateQueries({ queryKey: qk.couple(couple.id) }),
+      ])
+      setEditing(false)
+      setBurst((n) => n + 1)
+      setNotice({ kind: 'success', text: '저장했어! 짝꿍 화면에도 바로 반영돼 💗' })
+    } catch (err) {
+      setNotice({ kind: 'error', text: `저장하지 못했어: ${(err as Error).message}` })
+    } finally {
+      setSavingProfile(false)
+    }
+  }
+
+  const handleCopyAppLink = async () => {
+    const ok = await copyText(appUrl())
+    setNotice(ok ? { kind: 'success', text: '앱 링크를 복사했어! 💌' } : { kind: 'error', text: '복사하지 못했어' })
+  }
+
+  const handleExport = async () => {
+    if (!couple || !visits) return
+    setBusyAction('export')
+    setNotice(null)
+    try {
+      const { blob, missing } = await backupRepository.exportAll(couple, visits)
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `ttogallae-backup-${format(new Date(), 'yyyyMMdd')}.json`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+      setNotice(
+        missing
+          ? { kind: 'error', text: `백업 파일을 저장했는데 사진 ${missing}장은 못 담았어. 연결을 확인하고 다시 해줘` }
+          : { kind: 'success', text: '백업 파일을 저장했어 🎀' },
+      )
+    } catch {
+      setNotice({ kind: 'error', text: '백업 파일을 만드는 중 오류가 생겼어' })
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  const handleSignOut = async () => {
+    if (!window.confirm('로그아웃할까? 기록은 서버에 그대로 남아 있어.')) return
+    setBusyAction('logout')
+    try {
+      await signOut()
+    } catch {
+      setNotice({ kind: 'error', text: '로그아웃하지 못했어. 연결을 확인하고 다시 해줘' })
+    } finally {
+      setBusyAction(null)
+    }
+  }
+
+  if (!couple || visits === undefined) {
+    return (
+      <>
+        <TopBar title="우리" />
+        <div className="space-y-4 px-4 pt-4">
+          <div className="h-44 animate-pulse rounded-3xl border border-line bg-surface" />
+          <div className="h-36 animate-pulse rounded-3xl border border-line bg-surface" />
+          <div className="h-52 animate-pulse rounded-3xl border border-line bg-surface" />
+        </div>
+      </>
+    )
+  }
+
+  const days = dayCount(couple.anniversaryDate)
+  const anniversaries = upcomingAnniversaries(couple.anniversaryDate, 3)
+  const stats = computeCoupleStats(visits, photoCount)
+  const partnerA = couple.partners.partner_a
+  const partnerB = couple.partners.partner_b
+
+  const renderEmojiPicker = (
+    pid: PartnerId,
+    selected: string,
+    onSelect: (emoji: string) => void,
+  ) => {
+    const theme = PARTNER_THEME[pid]
+    return (
+      <div className="grid grid-cols-6 gap-1.5">
+        {AVATAR_EMOJIS.map((emoji) => {
+          const active = emoji === selected
+          return (
+            <button
+              key={emoji}
+              type="button"
+              onClick={() => onSelect(emoji)}
+              aria-label={`${emoji} 선택`}
+              aria-pressed={active}
+              className={`squish grid h-10 place-items-center rounded-2xl border text-xl ${
+                active
+                  ? `${theme.border} ${theme.tint} ring-2 ${theme.ring}`
+                  : 'border-line bg-paper/70 hover:border-primary-soft'
+              }`}
+            >
+              {emoji}
+            </button>
+          )
+        })}
+      </div>
+    )
+  }
+
+  return (
+    <>
+      <TopBar title="우리" />
+
+      <div className="space-y-4 px-4 pt-4">
+        {/* 상태 알림 배너 */}
+        {notice && (
+          <div
+            role="status"
+            className={`flex items-center justify-between gap-2 rounded-3xl border px-4 py-3 text-[13px] font-bold ${
+              notice.kind === 'success'
+                ? 'border-sage/30 bg-sage-tint text-sage'
+                : 'border-primary/30 bg-primary-tint text-primary-dark'
+            }`}
+          >
+            <span>{notice.text}</span>
+            <button
+              type="button"
+              aria-label="알림 닫기"
+              onClick={() => setNotice(null)}
+              className="squish grid size-7 shrink-0 place-items-center rounded-full opacity-70 hover:opacity-100"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        )}
+
+        {/* 1. 커플 배너 카드 (CoupleHearts + HeartBurst) */}
+        <Card className="relative overflow-hidden bg-gradient-to-br from-primary-tint via-surface to-sage-tint p-5">
+          <span aria-hidden className="pointer-events-none absolute -top-3 -left-2 -rotate-12 text-5xl opacity-20">
+            💕
+          </span>
+          <span aria-hidden className="pointer-events-none absolute right-4 bottom-3 rotate-12 text-3xl opacity-25">
+            🍓
+          </span>
+          <HeartBurst trigger={burst} />
+
+          <button
+            type="button"
+            onClick={() => (editing ? setEditing(false) : startEditing(couple))}
+            className="squish absolute top-3 right-3 z-10 inline-flex min-h-[40px] items-center gap-1 rounded-full border border-line bg-surface/90 px-3 text-xs font-bold text-ink-sub backdrop-blur transition hover:text-primary-dark"
+          >
+            {editing ? (
+              <>
+                <X size={14} /> 닫기
+              </>
+            ) : (
+              <>
+                <Pencil size={13} /> 수정
+              </>
+            )}
+          </button>
+
+          <div className="relative flex flex-col items-center pt-3 text-center">
+            <CoupleHearts a={partnerA} b={partnerB} size={56} />
+
+            <p className="mt-2.5 flex items-center gap-1.5 text-sm font-bold">
+              <span className="max-w-24 truncate text-primary">{partnerA.name}</span>
+              <span aria-hidden className="text-xs">
+                💕
+              </span>
+              <span className="max-w-24 truncate text-sage">{partnerB.name}</span>
+            </p>
+
+            <button
+              type="button"
+              onClick={() => setBurst((n) => n + 1)}
+              aria-label="하트 날리기"
+              className="squish mt-2 rounded-full px-3 py-0.5 font-serif text-[36px] leading-none text-primary tabular"
+            >
+              {days >= 1 ? `D+${days}` : `D${days - 1}`}
+            </button>
+            <p className="mt-1 rounded-full bg-surface/80 px-3 py-1 text-xs font-bold text-ink-sub tabular">
+              {formatDate(couple.anniversaryDate)}부터 함께하는 중 <span aria-hidden>✨</span>
+            </p>
+          </div>
+        </Card>
+
+        {/* 2. 커플 정보 인라인 수정 폼 */}
+        {editing && (
+          <Card className="p-4">
+            <form onSubmit={handleSaveProfile} className="space-y-4">
+              <h2 className="font-serif text-[18px] text-ink">우리 정보 고치기 🎀</h2>
+
+              <div className="space-y-2">
+                <label htmlFor="my-name" className={`block text-xs font-bold ${PARTNER_THEME[mySlot].text}`}>
+                  내 애칭 & 이모지 <span className="font-medium text-ink-muted">(짝꿍 것은 짝꿍 계정에서 고쳐)</span>
+                </label>
+                <input
+                  id="my-name"
+                  type="text"
+                  maxLength={10}
+                  value={myName}
+                  onChange={(e) => setMyName(e.target.value)}
+                  placeholder="내 애칭"
+                  className="min-h-[44px] w-full rounded-full border border-line bg-paper px-4 text-sm font-medium text-ink outline-none focus:border-primary-soft focus:ring-4 focus:ring-primary-tint"
+                />
+                {renderEmojiPicker(mySlot, myEmoji, setMyEmoji)}
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="couple-anniv" className="block text-xs font-bold text-ink-sub">
+                  처음 만난 날 (사귄 날짜)
+                </label>
+                <input
+                  id="couple-anniv"
+                  type="date"
+                  value={annivDate}
+                  max={today}
+                  onChange={(e) => setAnnivDate(e.target.value)}
+                  className="min-h-[44px] w-full rounded-full border border-line bg-paper px-4 text-sm font-medium text-ink tabular outline-none focus:border-primary-soft focus:ring-4 focus:ring-primary-tint"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setEditing(false)}
+                  className="squish min-h-[44px] flex-1 rounded-full border border-line bg-surface text-sm font-bold text-ink-sub"
+                >
+                  취소
+                </button>
+                <PrimaryButton
+                  type="submit"
+                  disabled={savingProfile}
+                  className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 py-2.5 text-sm"
+                >
+                  <Check size={16} />
+                  {savingProfile ? '저장 중…' : '저장하기'}
+                </PrimaryButton>
+              </div>
+            </form>
+          </Card>
+        )}
+
+        {/* 3. 다가오는 기념일 */}
+        <Card className="overflow-hidden p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              <CalendarHeart size={18} className="text-primary" />
+              <h2 className="font-serif text-[18px] text-ink">다가오는 기념일</h2>
+            </div>
+            <span aria-hidden className="text-base animate-wiggle">
+              🎂
+            </span>
+          </div>
+
+          {anniversaries.length > 0 ? (
+            <ul className="space-y-2">
+              {anniversaries.map((item, idx) => {
+                const isNext = idx === 0
+                const isYear = item.label.endsWith('주년')
+                return (
+                  <li
+                    key={`${item.label}-${item.date}`}
+                    className={`flex items-center justify-between rounded-2xl px-3.5 py-2.5 ${
+                      isNext ? 'bg-amber-tint/80 ring-1 ring-amber/40' : 'bg-paper'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span aria-hidden className="text-lg">
+                        {isYear ? '💍' : isNext ? '🎂' : '🎀'}
+                      </span>
+                      <div>
+                        <p className="font-serif text-[16px] leading-tight text-ink">{item.label}</p>
+                        <p className="text-xs text-ink-sub tabular">{item.date}</p>
+                      </div>
+                    </div>
+                    {item.daysLeft === 0 ? (
+                      <span className="animate-pop-in rounded-full bg-primary px-3 py-1 text-xs font-bold text-white shadow-pop">
+                        오늘! 🎉
+                      </span>
+                    ) : (
+                      <span
+                        className={`rounded-full px-3 py-1 font-serif text-xs tabular ${
+                          isNext ? 'bg-surface text-amber-dark shadow-sm' : 'bg-primary-tint text-primary-dark'
+                        }`}
+                      >
+                        D-{item.daysLeft}
+                      </span>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p className="text-sm text-ink-sub">표시할 기념일이 없어</p>
+          )}
+        </Card>
+
+        {/* 4. 데이트 성향 리포트 */}
+        <Card className="p-4">
+          <h2 className="mb-3 font-serif text-[18px] text-ink">우리의 데이트 성향 리포트 ✨</h2>
+
+          {/* 핵심 수치 3종 */}
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-2xl bg-primary-tint/55 px-2 py-3 text-center">
+              <p className="text-[11px] font-bold text-primary-dark">함께한 장소</p>
+              <p className="mt-1 font-serif text-xl text-ink tabular">{stats.totalVisits}곳</p>
+            </div>
+            <div className="rounded-2xl bg-sage-tint/70 px-2 py-3 text-center">
+              <p className="text-[11px] font-bold text-sage">쌓인 사진</p>
+              <p className="mt-1 font-serif text-xl text-ink tabular">{stats.totalPhotos}장</p>
+            </div>
+            <div className="rounded-2xl bg-amber-tint/80 px-2 py-3 text-center">
+              <p className="text-[11px] font-bold text-amber-dark">최애 코스</p>
+              {stats.topCategory ? (
+                <p className="mt-1 truncate font-serif text-[15px] text-ink">
+                  {CATEGORY_MAP[stats.topCategory.category].emoji}{' '}
+                  {CATEGORY_MAP[stats.topCategory.category].label}
+                </p>
+              ) : (
+                <p className="mt-1 font-serif text-xl text-ink-muted">-</p>
+              )}
+            </div>
+          </div>
+
+          {/* 2인 평점 성향 비교 */}
+          <div className="mt-4 space-y-4 border-t border-line/70 pt-4">
+            {PARTNER_IDS.map((pid) => {
+              const partner = couple.partners[pid]
+              const pStats = stats.partners[pid]
+              const theme = PARTNER_THEME[pid]
+              const pct = pStats.avgRating !== null ? Math.min(100, (pStats.avgRating / 5) * 100) : 0
+              const persona = pStats.avgRating === null ? '아직 첫 후기를 기다리는 중 💌' : pStats.personaLabel
+
+              return (
+                <div key={pid} className="space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <PartnerAvatar partner={partner} size={26} />
+                      <span className="text-sm font-bold text-ink">{partner.name}</span>
+                    </div>
+                    <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${theme.tint} ${theme.text}`}>
+                      {persona}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <div className="h-3 flex-1 overflow-hidden rounded-full bg-paper ring-1 ring-line">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${theme.bg}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <span className="w-12 text-right font-serif text-[15px] text-amber-dark tabular">
+                      ★ {pStats.avgRating !== null ? formatRating(pStats.avgRating) : '-'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-xs text-ink-sub tabular">
+                    <span>남긴 후기 {pStats.reviewCount}개</span>
+                    <span>
+                      <span aria-hidden>💗</span> 또 갈래 비율{' '}
+                      <strong className="text-ink">
+                        {pStats.revisitYesRatio !== null ? `${pStats.revisitYesRatio}%` : '-'}
+                      </strong>
+                    </span>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </Card>
+
+        <MapAppSetting />
+
+        {/* 5. 계정 · 데이터 관리 */}
+        <Card className="overflow-hidden">
+          <div className="border-b border-line/70 px-4 py-3">
+            <h2 className="font-serif text-[18px] text-ink">계정 · 데이터</h2>
+            <p className="mt-0.5 text-xs text-ink-sub">
+              {me?.email ? `${me.email} 로 로그인 중 · ` : ''}기록은 서버에 저장돼서 둘 다 볼 수 있어
+            </p>
+          </div>
+
+          <div className="divide-y divide-line/70">
+            <button
+              type="button"
+              onClick={handleCopyAppLink}
+              className="squish flex min-h-[54px] w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-paper/80"
+            >
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sage-tint text-sage">
+                <Link2 size={18} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-ink">앱 링크 복사</p>
+                <p className="truncate text-xs text-ink-sub">{appUrl()}</p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={handleExport}
+              className="squish flex min-h-[54px] w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-paper/80 disabled:opacity-50"
+            >
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary-tint text-primary">
+                <Download size={18} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-ink">
+                  {busyAction === 'export' ? '백업 파일 만드는 중…' : 'JSON 백업 내보내기'}
+                </p>
+                <p className="text-xs text-ink-sub">기록과 사진을 내 기기에 파일 하나로 보관해</p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={handleSignOut}
+              className="squish flex min-h-[54px] w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-paper/80 disabled:opacity-50"
+            >
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-lilac-tint text-lilac">
+                <LogOut size={18} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-ink">{busyAction === 'logout' ? '로그아웃 중…' : '로그아웃'}</p>
+              </div>
+            </button>
+          </div>
+        </Card>
+      </div>
+    </>
+  )
+}
+
+/** 장소를 열 때 먼저 쓸 지도 앱 (기기별 저장) */
+function MapAppSetting() {
+  const mapApp = usePreferredMapApp()
+  return (
+    <Card className="p-4">
+      <h2 className="font-serif text-[18px] text-ink">지도 앱 🗺️</h2>
+      <p className="mt-0.5 text-xs text-ink-sub">장소를 열 때 먼저 쓸 앱이야. 이 기기에만 저장돼</p>
+      <div className="mt-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label="기본 지도 앱">
+        {MAP_APP_IDS.map((app) => {
+          const active = app === mapApp
+          return (
+            <button
+              key={app}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => setPreferredMapApp(app)}
+              className={`squish flex min-h-[44px] items-center justify-center gap-1.5 rounded-full py-2.5 text-[13px] font-bold transition ${
+                active ? `${MAP_APPS[app].className} shadow-pop` : 'border border-line bg-surface text-ink-sub'
+              }`}
+            >
+              {active && <Check size={14} />}
+              {MAP_APPS[app].emoji} {MAP_APPS[app].label}
+            </button>
+          )
+        })}
+      </div>
+    </Card>
+  )
+}

@@ -1,0 +1,367 @@
+import { PencilLine, Share2, Trash2, X } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router'
+import { PhotoImg } from '../components/PhotoImg'
+import { MiniMap } from '../components/MiniMap'
+import { PlaceInfoCard } from '../components/PlaceInfoCard'
+import { ShareSheet } from '../components/ShareSheet'
+import {
+  draftError,
+  draftFromReview,
+  draftToReview,
+  ReviewEditor,
+  type ReviewDraft,
+} from '../components/ReviewEditor'
+import { StarDisplay } from '../components/StarRating'
+import {
+  Card,
+  EmptyState,
+  HeartBurst,
+  MatchBadge,
+  PartnerAvatar,
+  PrimaryButton,
+  RevisitBadge,
+  TopBar,
+} from '../components/ui'
+import { useCouple, useVisit } from '../hooks/data'
+import { useCurrentPartner } from '../hooks/currentPartner'
+import { CATEGORY_MAP, PARTNER_IDS, PARTNER_THEME } from '../lib/constants'
+import { anniversaryLabel, dayCount } from '../lib/dday'
+import { formatDate } from '../lib/format'
+import { averageRating } from '../lib/match'
+import { visitRepository } from '../repositories/visitRepository'
+import type { CoupleProfile, PartnerId, PlaceVisit } from '../types'
+
+export default function VisitDetailPage() {
+  const { id } = useParams()
+  const couple = useCouple()
+  const visit = useVisit(id)
+  const navigate = useNavigate()
+  const { membership } = useCurrentPartner()
+  const [sharing, setSharing] = useState(false)
+
+  if (!couple || visit === undefined) return null
+  if (visit === null)
+    return (
+      <>
+        <TopBar back />
+        <EmptyState emoji="🫥" title="기록을 찾을 수 없어" description="삭제됐거나 없는 기록이야" />
+      </>
+    )
+
+  async function remove() {
+    if (!visit || !membership) return
+    if (!confirm(`'${visit.placeName}' 기록을 지울까? 짝꿍 화면에서도 사라지고 사진도 함께 지워져.`)) return
+    try {
+      await visitRepository.remove(visit.id, membership)
+      navigate('/', { replace: true })
+    } catch (e) {
+      alert(`지우지 못했어: ${(e as Error).message}`)
+    }
+  }
+
+  const cat = CATEGORY_MAP[visit.category]
+  const days = dayCount(couple.anniversaryDate, visit.visitDate)
+  const anniv = anniversaryLabel(couple.anniversaryDate, visit.visitDate)
+
+  return (
+    <>
+      <TopBar
+        back
+        title={visit.placeName}
+        right={
+          <div className="flex">
+            <button
+              type="button"
+              aria-label="수정"
+              onClick={() => navigate(`/places/${visit.id}/edit`)}
+              className="grid size-10 place-items-center rounded-full text-ink-sub hover:bg-line/50"
+            >
+              <PencilLine size={19} />
+            </button>
+            <button
+              type="button"
+              aria-label="삭제"
+              onClick={remove}
+              className="grid size-10 place-items-center rounded-full text-ink-sub hover:bg-line/50"
+            >
+              <Trash2 size={19} />
+            </button>
+          </div>
+        }
+      />
+
+      <Gallery photoIds={visit.photoIds} alt={visit.placeName} />
+
+      <div className="space-y-4 px-4 pt-4 pb-10">
+        <Card className="p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-ink-sub">
+                {cat.emoji} {cat.label}
+              </p>
+              <h2 className="mt-0.5 font-serif text-[26px] leading-tight text-ink">{visit.placeName}</h2>
+              {visit.region && <p className="mt-0.5 text-sm text-ink-sub">📍 {visit.region}</p>}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSharing(true)}
+              className="squish flex shrink-0 items-center gap-1 rounded-full bg-primary-tint px-3 py-2 text-xs font-bold text-primary-dark"
+            >
+              <Share2 size={14} /> 공유
+            </button>
+          </div>
+          <p className="mt-3 font-serif text-[16px] text-primary tabular">
+            {formatDate(visit.visitDate)} · 만난 지 {days}일째
+          </p>
+          {anniv && (
+            <span className="mt-2 inline-block -rotate-2 rounded-full bg-amber px-2.5 py-1 text-xs font-bold shadow-sm">
+              🎂 {anniv} 기념일 데이트
+            </span>
+          )}
+          {visit.tags.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {visit.tags.map((t) => (
+                <span key={t} className="rounded-full bg-primary-tint/70 px-2.5 py-1 text-xs font-bold text-primary-dark">
+                  #{t}
+                </span>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        {visit.lat != null && visit.lng != null && (
+          <MiniMap
+            lat={visit.lat}
+            lng={visit.lng}
+            label={visit.placeName}
+            region={visit.region}
+            kakaoPlaceId={visit.kakaoPlaceId}
+            links={visit.links}
+            className="h-40 w-full overflow-hidden rounded-3xl"
+          />
+        )}
+
+        <PlaceInfoCard visit={visit} />
+
+        <SummaryBanner visit={visit} couple={couple} />
+
+        <h3 className="flex items-center gap-1.5 px-1 pt-2 font-serif text-[19px] text-ink"><span className="animate-heartbeat">💗</span> 두 사람의 한 줄</h3>
+        {PARTNER_IDS.map((pid) => (
+          <ReviewSlot key={pid} pid={pid} visit={visit} couple={couple} />
+        ))}
+      </div>
+      {sharing && <ShareSheet visit={visit} couple={couple} onClose={() => setSharing(false)} />}
+    </>
+  )
+}
+
+function SummaryBanner({ visit, couple }: { visit: PlaceVisit; couple: CoupleProfile }) {
+  const avg = averageRating(visit)
+  const a = visit.reviews.partner_a
+  const b = visit.reviews.partner_b
+  let consensus: string
+  if (!a || !b) {
+    const missing = !a ? couple.partners.partner_a : couple.partners.partner_b
+    consensus = !a && !b ? '아직 아무도 후기를 안 남겼어' : `${missing.avatarEmoji} ${missing.name}의 한 줄을 기다리는 중`
+  } else if (a.revisitIntent === 'yes' && b.revisitIntent === 'yes') consensus = '둘 다 또 가고 싶은 곳! 💞'
+  else if (a.revisitIntent === 'yes' || b.revisitIntent === 'yes') consensus = '한 명은 또 가고 싶대 👀'
+  else if (a.revisitIntent === 'no' && b.revisitIntent === 'no') consensus = '한 번이면 충분했던 곳'
+  else consensus = '무난하게 즐거웠던 곳'
+
+  // 둘 다 또 가고 싶은 곳이면 들어올 때 하트 뿅
+  const bothLove = a?.revisitIntent === 'yes' && b?.revisitIntent === 'yes'
+  return (
+    <div className="relative flex items-center gap-4 rounded-3xl bg-gradient-to-br from-amber-tint to-primary-tint p-4">
+      <HeartBurst trigger={bothLove ? 1 : 0} />
+      <div className="text-center">
+        <p className="text-[11px] font-bold text-amber-dark">커플 평점</p>
+        <p className="font-serif text-[28px] leading-tight text-ink tabular">
+          {avg !== null ? `★ ${avg.toFixed(2).replace(/0$/, '')}` : '-'}
+        </p>
+      </div>
+      <div className="min-w-0 flex-1 border-l border-amber/40 pl-4">
+        <p className="text-sm font-bold">{consensus}</p>
+        <div className="mt-1.5">
+          <MatchBadge visit={visit} animate />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ReviewSlot({ pid, visit, couple }: { pid: PartnerId; visit: PlaceVisit; couple: CoupleProfile }) {
+  const { me, membership } = useCurrentPartner()
+  const mine = me === pid // 각자 계정이라 내 자리 후기만 쓰고 고칠 수 있다
+  const partner = couple.partners[pid]
+  const theme = PARTNER_THEME[pid]
+  const review = visit.reviews[pid]
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState<ReviewDraft>(() => draftFromReview(review))
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [burst, setBurst] = useState(0)
+
+  function open() {
+    if (!mine) return
+    setDraft(draftFromReview(review))
+    setError(null)
+    setEditing(true)
+  }
+
+  async function save() {
+    const err = draftError(draft, partner.name) ?? (draft.rating === 0 ? '별점을 골라줘' : null)
+    if (err) return setError(err)
+    if (!membership) return setError('커플 연결 정보를 불러오지 못했어. 새로고침해줘')
+    setSaving(true)
+    try {
+      await visitRepository.upsertReview(visit.id, draftToReview(draft, pid), membership)
+      setEditing(false)
+      setBurst((n) => n + 1)
+    } catch (e) {
+      setError(`저장하지 못했어: ${(e as Error).message}`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (editing) {
+    return (
+      <div className="space-y-2">
+        <ReviewEditor partner={partner} value={draft} onChange={setDraft} />
+        {error && <p className="text-center text-[13px] font-medium text-primary-dark">{error}</p>}
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setEditing(false)}
+            className="squish rounded-full border border-line bg-surface px-5 py-3.5 text-[15px] font-bold text-ink-sub"
+          >
+            취소
+          </button>
+          <PrimaryButton className="flex-1" disabled={saving} onClick={save}>
+            {saving ? '저장 중…' : '후기 저장'}
+          </PrimaryButton>
+        </div>
+      </div>
+    )
+  }
+
+  if (!review) {
+    return (
+      <div className="rounded-3xl border-2 border-dashed border-primary-soft bg-primary-tint/30 p-5 text-center">
+        <p className="inline-block text-3xl animate-wiggle">{partner.avatarEmoji}</p>
+        {mine ? (
+          <>
+            <p className="mt-1 text-sm text-ink-muted">아직 내 후기가 없어</p>
+            <button
+              type="button"
+              onClick={open}
+              className={`squish mt-3 rounded-full ${theme.bg} px-4 py-2 text-[13px] font-bold text-white shadow-card`}
+            >
+              ✍️ 내 한 줄 남기기
+            </button>
+          </>
+        ) : (
+          <p className="mt-1 text-sm text-ink-muted">
+            {couple.joined?.[pid] === false
+              ? '짝꿍이 들어오면 여기에 후기를 남길 수 있어 💌'
+              : `${partner.name}의 후기를 기다리는 중… 💌`}
+          </p>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className={`relative rounded-3xl ${theme.tint} p-4`}>
+      <HeartBurst trigger={burst} />
+      <div className="flex items-center gap-2">
+        <PartnerAvatar partner={partner} size={32} />
+        <p className={`flex-1 font-serif text-[17px] ${theme.text}`}>
+          {partner.name}
+          {mine && <span className="ml-1 text-xs font-medium text-ink-muted">(나)</span>}
+        </p>
+        {mine && (
+          <button
+            type="button"
+            onClick={open}
+            aria-label="내 후기 수정"
+            className="squish grid size-9 place-items-center rounded-full text-ink-muted hover:bg-white/60"
+          >
+            <PencilLine size={16} />
+          </button>
+        )}
+      </div>
+      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+        <StarDisplay value={review.rating} size={18} />
+        <b className="tabular">{review.rating.toFixed(1)}</b>
+        <RevisitBadge intent={review.revisitIntent} />
+      </div>
+      {review.highlight && (
+        <p className="mt-2.5 text-[13px] font-medium text-ink-sub">✨ 최애 포인트 · {review.highlight}</p>
+      )}
+      <p className="mt-2 font-serif text-[15px] leading-relaxed">
+        {review.comment ? `“${review.comment}”` : <span className="text-ink-muted">별점만 남겼어</span>}
+      </p>
+    </div>
+  )
+}
+
+function Gallery({ photoIds, alt }: { photoIds: string[]; alt: string }) {
+  const [index, setIndex] = useState(0)
+  const [zoom, setZoom] = useState<string | null>(null)
+  const ref = useRef<HTMLDivElement>(null)
+
+  if (photoIds.length === 0) {
+    return <PhotoImg className="aspect-[4/3] w-full" />
+  }
+
+  return (
+    <div className="relative">
+      <div
+        ref={ref}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          setIndex(Math.round(el.scrollLeft / el.clientWidth))
+        }}
+        className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto"
+      >
+        {photoIds.map((pid) => (
+          <button key={pid} type="button" onClick={() => setZoom(pid)} className="w-full shrink-0 snap-center">
+            <PhotoImg photoId={pid} alt={alt} className="aspect-[4/3] w-full" />
+          </button>
+        ))}
+      </div>
+      {photoIds.length > 1 && (
+        <>
+          <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">
+            {photoIds.map((pid, i) => (
+              <button
+                key={pid}
+                type="button"
+                aria-label={`${i + 1}번째 사진`}
+                onClick={() => ref.current?.scrollTo({ left: i * ref.current.clientWidth, behavior: 'smooth' })}
+                className={`h-1.5 rounded-full transition-all ${i === index ? 'w-5 bg-primary' : 'w-1.5 bg-white/80'}`}
+              />
+            ))}
+          </div>
+          <span className="absolute top-3 right-3 rounded-full bg-ink/60 px-2 py-0.5 text-xs font-medium text-white tabular">
+            {index + 1}/{photoIds.length}
+          </span>
+        </>
+      )}
+      {zoom && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/90 p-2" onClick={() => setZoom(null)}>
+          <button
+            type="button"
+            aria-label="닫기"
+            className="absolute top-4 right-4 grid size-10 place-items-center rounded-full bg-white/15 text-white"
+          >
+            <X size={22} />
+          </button>
+          <PhotoImg photoId={zoom} alt={alt} className="max-h-full max-w-full object-contain!" />
+        </div>
+      )}
+    </div>
+  )
+}

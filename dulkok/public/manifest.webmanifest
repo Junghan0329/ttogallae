@@ -1,0 +1,12 @@
+{
+  "name": "또갈래 — 우리의 데이트 기록",
+  "short_name": "또갈래",
+  "description": "또 가고 싶은 곳, 우리의 데이트 기록",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFF7F9",
+  "theme_color": "#FFF7F9",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

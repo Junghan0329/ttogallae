@@ -85,9 +85,16 @@ export function useMe(): Me | null | undefined {
   return q.data
 }
 
-/** 내 정보를 못 받아왔을 때 다시 시도 */
-export function retryMe() {
+/** 내 정보를 못 받아왔을 때 다시 시도. 매달린 요청이 있으면 그걸 재사용하지 않게 먼저 끊는다 */
+export async function retryMe() {
+  await queryClient.cancelQueries({ queryKey: ['me'] })
   return queryClient.refetchQueries({ queryKey: ['me'] })
+}
+
+/** 오래 걸리는 화면에서 다시 시도: 지금 화면이 기다리는 요청을 전부 끊고 새로 받는다 */
+export async function retryActiveQueries() {
+  await queryClient.cancelQueries({ type: 'active' })
+  return queryClient.refetchQueries({ type: 'active' })
 }
 
 export function useMembership(): Membership | null | undefined {
@@ -307,7 +314,8 @@ export function useGate(): GateState {
   if (!isSupabaseConfigured && !isDemo) return 'unconfigured'
   if (session === undefined) return 'loading'
   if (session === null) return 'signedOut'
-  if (!me && q.isError) return 'error'
+  // 'paused' = 오프라인이라 요청을 아예 안 보내고 기다리는 중. 그냥 두면 '확인 중'에서 영원히 안 끝난다
+  if (!me && (q.isError || q.fetchStatus === 'paused')) return 'error'
   if (!me) return 'loading'
   if (!me.profile) return 'noProfile'
   if (!me.membership) return 'noCouple'

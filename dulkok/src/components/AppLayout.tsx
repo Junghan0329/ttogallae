@@ -1,8 +1,8 @@
 import { CalendarHeart, Home, MapPinned, Plus, UserRound, WifiOff } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router'
-import { signOut } from '../hooks/auth'
-import { retryMe, useGate, type GateState } from '../hooks/data'
+import { signOut, useSession } from '../hooks/auth'
+import { retryActiveQueries, retryMe, useGate, type GateState } from '../hooks/data'
 import { hasPendingShare, savePendingShare } from '../lib/sharedText'
 import { isDemo } from '../lib/supabase'
 import { SharedPlaceAlert } from './SharedPlaceAlert'
@@ -17,7 +17,12 @@ const TABS = [
 
 /** 로그인·프로필·커플 연결이 끝나야 들어갈 수 있게 */
 function gateRedirect(gate: GateState): ReactNode | null {
-  if (gate === 'loading') return <AppFrame />
+  if (gate === 'loading')
+    return (
+      <AppFrame>
+        <LoadingNotice />
+      </AppFrame>
+    )
   if (gate === 'error') return <ErrorNotice />
   if (gate === 'unconfigured') return <SetupNotice />
   if (gate === 'signedOut') return <Navigate to="/login" replace />
@@ -106,6 +111,63 @@ function SetupNotice() {
   )
 }
 
+/** 요청 시간 제한(12초)보다 조금 길게. 이만큼 지나도 확인 중이면 탈출 버튼을 보여준다 */
+const SLOW_LOADING_MS = 15_000
+
+/**
+ * 불러오는 중 화면 (프레임 없이 내용만).
+ * 15초가 지나도 안 끝나면 "연결이 느려" 안내와 [다시 시도]·[새로고침] 버튼을 띄운다.
+ * 아직 로그인 확인(세션) 단계면 다시 시도할 요청이 없어서 새로고침만 보여준다
+ */
+export function LoadingNotice() {
+  const session = useSession()
+  const [slow, setSlow] = useState(false)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), SLOW_LOADING_MS)
+    return () => clearTimeout(t)
+  }, [])
+  return (
+    <div role="status" className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
+      <span aria-hidden className="text-4xl animate-heartbeat">
+        💗
+      </span>
+      <p className="mt-3 text-sm font-bold text-ink-sub">불러오는 중…</p>
+      {slow && (
+        <>
+          <p className="mt-6 font-bold">연결이 느려서 오래 걸리고 있어 🐢</p>
+          <p className="mt-1 text-sm text-ink-sub">인터넷 연결을 확인하고 다시 시도해줘</p>
+          {session && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true)
+                await retryActiveQueries().catch(() => undefined)
+                setBusy(false)
+              }}
+              className="mt-5 rounded-2xl bg-primary px-6 py-3 text-[15px] font-bold text-white disabled:opacity-50"
+            >
+              {busy ? '다시 불러오는 중…' : '다시 시도'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className={
+              session
+                ? 'mt-4 text-xs text-ink-muted underline'
+                : 'mt-5 rounded-2xl bg-primary px-6 py-3 text-[15px] font-bold text-white'
+            }
+          >
+            새로고침
+          </button>
+        </>
+      )}
+    </div>
+  )
+}
+
 /** 내 정보를 못 받아왔을 때 (오프라인 등) */
 export function ErrorNotice() {
   const [busy, setBusy] = useState(false)
@@ -127,7 +189,11 @@ export function ErrorNotice() {
         >
           {busy ? '다시 불러오는 중…' : '다시 시도'}
         </button>
-        <button type="button" onClick={() => signOut().catch(() => undefined)} className="mt-4 text-xs text-ink-muted underline">
+        <button
+          type="button"
+          onClick={() => signOut().catch(() => undefined)}
+          className="mt-4 text-xs text-ink-muted underline"
+        >
           로그아웃
         </button>
       </div>

@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router'
+import { LoadingNotice } from '../components/AppLayout'
 import { PrimaryButton } from '../components/ui'
+import { useSession } from '../hooks/auth'
 import { useGate } from '../hooks/data'
 import { appUrl, inviteUrl, pendingInvite } from '../lib/invite'
 import { errorMessage, fetchEnabledOAuthProviders, supabase } from '../lib/supabase'
@@ -16,6 +18,10 @@ export default function LoginPage() {
   const [password2, setPassword2] = useState('')
   const [busy, setBusy] = useState(false)
   const [oauthBusy, setOauthBusy] = useState<'google' | 'kakao' | null>(null)
+  const busyRef = useRef(false) // 이벤트 리스너 안에서 지금 busy 인지 보려고
+  const reqSeq = useRef(0) // 이메일 로그인 요청 번호. 버튼을 풀어 준 뒤 늦게 온 옛 결과를 걸러낸다
+  const oauthStartedAt = useRef(0)
+  const session = useSession()
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   // Supabase 에서 켜진 소셜 로그인만 버튼을 보여준다 (지금은 둘 다 꺼져 있어서 숨김)
@@ -26,13 +32,58 @@ export default function LoginPage() {
     staleTime: 10 * 60_000,
   })
 
+  // 앱을 나갔다 돌아왔을 때 잠긴 로그인 버튼 풀기
+  useEffect(() => {
+    let hiddenAt = 0
+    // 진행 중이던 이메일 로그인 결과는 무시하고(번호를 올려서) 버튼을 다시 누를 수 있게
+    const releaseEmail = (message?: string) => {
+      if (!busyRef.current) return
+      reqSeq.current++
+      busyRef.current = false
+      setBusy(false)
+      if (message) setError(message)
+    }
+    // 카카오·구글 창에서 뒤로 오거나(iOS 홈 화면 앱은 창을 닫고) 돌아온 경우. 막 이동을 시작한 1초 안은 건드리지 않는다
+    const releaseOauth = () => {
+      if (Date.now() - oauthStartedAt.current > 1000) setOauthBusy(null)
+    }
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return // 뒤로가기로 예전 화면이 그대로 복원된 경우만
+      releaseEmail()
+      setOauthBusy(null)
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now()
+        return
+      }
+      releaseOauth()
+      // 잠깐(알림창 내렸다 올리기 등)은 그대로 두고, 3초 넘게 나갔다 오면 연결이 끊겼을 수 있으니 풀어 준다
+      if (hiddenAt && Date.now() - hiddenAt >= 3000) {
+        releaseEmail('잠깐 나갔다 와서 연결이 끊겼을 수 있어. 다시 눌러줘')
+      }
+      hiddenAt = 0
+    }
+    window.addEventListener('pageshow', onPageShow)
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('focus', releaseOauth)
+    return () => {
+      window.removeEventListener('pageshow', onPageShow)
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('focus', releaseOauth)
+    }
+  }, [])
+
   if (gate === 'ready') return <Navigate to="/" replace />
   if (gate === 'noProfile' || gate === 'noCouple') return <Navigate to="/onboarding" replace />
   if (gate === 'unconfigured' || gate === 'error') return <Navigate to="/" replace />
+  // 로그인은 됐는데 내 정보를 아직 받는 중: 로그인 폼을 다시 보여주면 "로그인했는데 또 로그인 화면"에 갇힌다
+  if (gate === 'loading' && session) return <LoadingNotice />
 
   async function signInSocial(provider: 'google' | 'kakao') {
     setError(null)
     setNotice(null)
+    oauthStartedAt.current = Date.now()
     setOauthBusy(provider)
     try {
       const redirectTo = pendingInvite() ? inviteUrl(pendingInvite()) : appUrl()
@@ -60,7 +111,11 @@ export default function LoginPage() {
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('이메일 주소를 확인해줘')
     if (password.length < 6) return setError('비밀번호는 6자 이상이어야 해')
     if (mode === 'signup' && password !== password2) return setError('비밀번호 두 개가 서로 달라')
+    const mySeq = ++reqSeq.current
+    busyRef.current = true
     setBusy(true)
+    // 앱을 나갔다 와서 버튼을 풀어 준 뒤라면 이 요청의 결과는 화면에 반영하지 않는다
+    const stale = () => reqSeq.current !== mySeq
     try {
       if (mode === 'login') {
         const { error } = await supabase.auth.signInWithPassword({
@@ -78,15 +133,18 @@ export default function LoginPage() {
           },
         })
         if (error) throw error
-        if (!data.session) {
+        if (!data.session && !stale()) {
           setNotice('메일함에 가입 인증 링크를 보냈어. 링크를 누른 다음 여기서 로그인해줘 📮')
           setMode('login')
         }
       }
     } catch (e) {
-      setError(errorMessage(e))
+      if (!stale()) setError(errorMessage(e))
     } finally {
-      setBusy(false)
+      if (!stale()) {
+        busyRef.current = false
+        setBusy(false)
+      }
     }
   }
 

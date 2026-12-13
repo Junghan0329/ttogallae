@@ -1,4 +1,5 @@
 import { ExternalLink, Mail, Search, Sparkles, X } from 'lucide-react'
+import { LoadingNotice } from '../components/AppLayout'
 import { InviteBanner } from '../components/InviteBanner'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
@@ -80,7 +81,8 @@ export default function HomePage() {
     return list
   }, [visits, query, filter, sort])
 
-  if (!couple || !visits) return null
+  // 매달리거나 실패해도 빈 화면 대신 불러오는 중 + (오래 걸리면) 다시 시도 버튼
+  if (!couple || !visits) return <LoadingNotice />
 
   const { partner_a: a, partner_b: b } = couple.partners
   const avgAll = (() => {

@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { format, subDays } from 'date-fns'
 import { useState } from 'react'
 import { Navigate } from 'react-router'
-import { ErrorNotice } from '../components/AppLayout'
+import { ErrorNotice, LoadingNotice } from '../components/AppLayout'
 import { PrimaryButton } from '../components/ui'
 import { signOut } from '../hooks/auth'
 import { useGate, useMe } from '../hooks/data'
@@ -15,7 +15,7 @@ import { coupleRepository, profileRepository } from '../repositories/coupleRepos
 /** 가입 후: ① 내 프로필 → ② 새 기록장 만들기 또는 초대 코드로 들어가기 */
 export default function OnboardingPage() {
   const gate = useGate()
-  if (gate === 'loading') return null
+  if (gate === 'loading') return <LoadingNotice />
   if (gate === 'error') return <ErrorNotice />
   if (gate === 'signedOut') return <Navigate to="/login" replace />
   if (gate === 'ready' || gate === 'unconfigured') return <Navigate to="/" replace />

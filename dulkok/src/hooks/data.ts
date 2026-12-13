@@ -38,8 +38,20 @@ function emitIncomingSharedAlert(alert: IncomingSharedAlert) {
 export interface Me {
   userId: string
   email?: string
+  suggestedName?: string
   profile: Profile | null
   membership: Membership | null
+}
+
+function extractSuggestedName(meta: Record<string, unknown> | undefined): string | undefined {
+  if (!meta) return undefined
+  for (const key of ['name', 'full_name', 'preferred_username', 'nickname']) {
+    const val = meta[key]
+    if (typeof val === 'string' && val.trim()) {
+      return val.trim().slice(0, 10)
+    }
+  }
+  return undefined
 }
 
 function useMeQuery() {
@@ -53,7 +65,13 @@ function useMeQuery() {
         profileRepository.getMine(userId!),
         coupleRepository.getMembership(userId!),
       ])
-      return { userId: userId!, email: session?.user.email, profile, membership }
+      return {
+        userId: userId!,
+        email: session?.user.email,
+        suggestedName: extractSuggestedName(session?.user.user_metadata as Record<string, unknown> | undefined),
+        profile,
+        membership,
+      }
     },
   })
   return { session, q }

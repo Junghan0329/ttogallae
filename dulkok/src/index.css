@@ -42,6 +42,23 @@
     word-break: keep-all;
     overflow-wrap: break-word;
     -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+    touch-action: pan-y;
+  }
+  /* iOS 사파리 입력창 포커스 시 자동 확대 방지 */
+  @media (pointer: coarse) {
+    input,
+    textarea,
+    select {
+      font-size: max(16px, 1em);
+    }
+  }
+  [data-allow-map-zoom='true'] {
+    touch-action: none;
   }
   button {
     cursor: pointer;
@@ -61,6 +78,7 @@
 @layer utilities {
   .no-scrollbar {
     scrollbar-width: none;
+    touch-action: pan-x pan-y;
   }
   .no-scrollbar::-webkit-scrollbar {
     display: none;

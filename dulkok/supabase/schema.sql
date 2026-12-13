@@ -411,7 +411,13 @@ create policy shared_places_insert on public.shared_places for insert to authent
 drop policy if exists shared_places_update on public.shared_places;
 create policy shared_places_update on public.shared_places for update to authenticated
   using (couple_id = public.my_couple_id())
-  with check (couple_id = public.my_couple_id());
+  with check (
+    couple_id = public.my_couple_id()
+    and (
+      converted_visit_id is null
+      or exists (select 1 from public.visits v where v.id = converted_visit_id and v.couple_id = public.my_couple_id())
+    )
+  );
 drop policy if exists shared_places_delete on public.shared_places;
 create policy shared_places_delete on public.shared_places for delete to authenticated
   using (couple_id = public.my_couple_id());

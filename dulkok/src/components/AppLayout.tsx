@@ -12,7 +12,7 @@ const TABS = [
   { to: '/map', label: '지도', icon: MapPinned },
   { to: '/new', label: '기록', icon: Plus, primary: true },
   { to: '/calendar', label: '캘린더', icon: CalendarHeart },
-  { to: '/profile', label: '우리', icon: UserRound },
+  { to: '/profile', label: '정보', icon: UserRound },
 ]
 
 /** 로그인·프로필·커플 연결이 끝나야 들어갈 수 있게 */
@@ -79,7 +79,7 @@ export function BareLayout({ requireCouple = true }: { requireCouple?: boolean }
 /** 데스크톱에서도 휴대폰 비율로 보이게 하는 앱 프레임 */
 export function AppFrame({ children }: { children?: ReactNode }) {
   return (
-    <div className="relative mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-paper shadow-frame">
+    <div className="relative mx-auto flex min-h-dvh w-full max-w-[430px] flex-col overflow-x-clip bg-paper shadow-frame">
       {isDemo && (
         // 고정 배지는 헤더 버튼을 가려서, 맨 위 얇은 띠로 둔다 (스크롤하면 사라짐)
         <p className="bg-ink/70 py-0.5 text-center text-[10px] font-bold text-white">미리보기 모드 · 가짜 데이터</p>
@@ -148,7 +148,6 @@ function BottomNav() {
                 className="squish relative grid size-14 -translate-y-4 place-items-center rounded-full bg-gradient-to-br from-primary-soft to-primary text-white shadow-pop ring-4 ring-surface"
               >
                 <Icon size={26} strokeWidth={2.8} />
-                <span className="absolute -top-1 -right-1 text-sm animate-heartbeat">💗</span>
               </NavLink>
             ) : (
               <NavLink

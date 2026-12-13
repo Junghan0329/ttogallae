@@ -49,7 +49,7 @@ function Steps({ step }: { step: 1 | 2 }) {
 function ProfileStep() {
   const me = useMe()
   const qc = useQueryClient()
-  const [name, setName] = useState('')
+  const [name, setName] = useState(() => me?.suggestedName ?? '')
   const [emoji, setEmoji] = useState('🐻')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)

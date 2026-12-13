@@ -133,7 +133,7 @@ export default function ProfilePage() {
   if (!couple || visits === undefined) {
     return (
       <>
-        <TopBar title="우리" />
+        <TopBar title="정보" />
         <div className="space-y-4 px-4 pt-4">
           <div className="h-44 animate-pulse rounded-3xl border border-line bg-surface" />
           <div className="h-36 animate-pulse rounded-3xl border border-line bg-surface" />

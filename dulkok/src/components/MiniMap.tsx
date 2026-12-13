@@ -296,7 +296,7 @@ export function LocationPicker({
 
           {(sdkState === 'loading' || sdkState === 'ready') && (
             <>
-              <div ref={mapBoxRef} className="size-full bg-primary-tint/40" />
+              <div ref={mapBoxRef} data-allow-map-zoom="true" className="size-full bg-primary-tint/40" />
 
               {sdkState === 'loading' && (
                 <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-paper/90 text-ink-sub">

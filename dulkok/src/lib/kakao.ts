@@ -161,3 +161,28 @@ export function mapKakaoCategory(
       return undefined
   }
 }
+
+/** 주소 문자열을 위도·경도로 변환 (네이버 지도 공유 주소로도 지도 핀 좌표를 채우기 위해 사용, 실패 시 null) */
+export async function geocodeAddress(address: string): Promise<{ lat: number; lng: number } | null> {
+  const query = address.trim()
+  if (!query || !hasKakaoKey()) return null
+  try {
+    const k = await loadKakaoMaps()
+    const geocoder = new k.maps.services.Geocoder()
+    return await new Promise<{ lat: number; lng: number } | null>((resolve) => {
+      geocoder.addressSearch(query, (result, status) => {
+        if (status === k.maps.services.Status.OK && result.length > 0) {
+          const lat = Number(result[0].y)
+          const lng = Number(result[0].x)
+          if (Number.isFinite(lat) && Number.isFinite(lng)) {
+            resolve({ lat, lng })
+            return
+          }
+        }
+        resolve(null)
+      })
+    })
+  } catch {
+    return null
+  }
+}

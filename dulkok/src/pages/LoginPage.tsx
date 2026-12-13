@@ -22,6 +22,7 @@ export default function LoginPage() {
   const { data: providers = [] } = useQuery({
     queryKey: ['oauthProviders'],
     queryFn: fetchEnabledOAuthProviders,
+    enabled: gate === 'signedOut', // 이미 로그인돼서 곧 다른 화면으로 갈 땐 안 물어본다
     staleTime: 10 * 60_000,
   })
 

@@ -39,7 +39,14 @@ export function NaverPlaceImport({
   const onCloseRef = useRef(onClose)
   const geocodeSeqRef = useRef(0)
   const geocodeTimerRef = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(geocodeTimerRef.current), [])
+  useEffect(
+    () => () => {
+      // 닫힌 뒤 늦게 도착한 변환 결과는 버린다
+      geocodeSeqRef.current += 1
+      window.clearTimeout(geocodeTimerRef.current)
+    },
+    [],
+  )
 
   useEffect(() => {
     onCloseRef.current = onClose
@@ -60,10 +67,14 @@ export function NaverPlaceImport({
 
   function processText(text: string) {
     setRawText(text)
+    // 새 입력이 오면 이전 주소 변환은 무조건 취소·무시한다 (칸을 비운 경우, 주소 없는 글로 바뀐 경우 포함)
+    const seq = ++geocodeSeqRef.current
+    window.clearTimeout(geocodeTimerRef.current)
     if (!text.trim()) {
       setParsed(null)
       setCoords(null)
       setFeedback(null)
+      setGeocoding(false)
       return
     }
     const next = parseSharedText({ text })
@@ -75,9 +86,6 @@ export function NaverPlaceImport({
       setFeedback('장소명이나 링크를 찾지 못했어. 네이버 지도에서 [공유 → 링크 복사]한 내용을 붙여넣어줘')
     }
 
-    // 새 입력이 오면 이전 주소 변환 결과는 무조건 버린다 (주소 없는 글로 바뀐 경우 포함)
-    const seq = ++geocodeSeqRef.current
-    window.clearTimeout(geocodeTimerRef.current)
     if (next.address) {
       const address = next.address
       setGeocoding(true)
@@ -112,8 +120,10 @@ export function NaverPlaceImport({
   }
 
   const openNaverHref = query.trim() ? naverMapUrl(query.trim()) : 'https://map.naver.com/'
-  // 좌표를 찾는 중엔 잠깐 기다리게 (안 그러면 좌표 없이 채워짐)
-  const canApply = !geocoding && Boolean(parsed && (parsed.placeName || parsed.mapUrl || parsed.reservationUrl))
+  // 미리보기 카드는 읽어온 게 있으면 바로 보여주고(안에 '좌표 찾는 중' 표시),
+  // 채우기 버튼만 좌표를 다 찾을 때까지 잠깐 기다리게 한다 (안 그러면 좌표 없이 채워짐)
+  const hasParsed = Boolean(parsed && (parsed.placeName || parsed.mapUrl || parsed.reservationUrl))
+  const canApply = !geocoding && hasParsed
 
   function handleApply() {
     if (!parsed) return
@@ -207,7 +217,7 @@ export function NaverPlaceImport({
           </Card>
 
           {/* 파싱 결과 미리보기 */}
-          {canApply && parsed && (
+          {hasParsed && parsed && (
             <Card className="space-y-2 border-primary-soft bg-primary-tint/35 p-4">
               <p className="text-xs font-bold text-primary-dark">✨ 자동으로 채워질 정보</p>
               <p className="font-serif text-[19px] text-ink">
@@ -247,7 +257,7 @@ export function NaverPlaceImport({
 
         <div className="shrink-0 border-t border-line bg-surface px-4 py-3 pb-safe">
           <PrimaryButton type="button" disabled={!canApply} onClick={handleApply} className="w-full">
-            💗 이 장소로 채우기
+            {geocoding ? '지도 위치 찾는 중… 💭' : '💗 이 장소로 채우기'}
           </PrimaryButton>
         </div>
       </div>

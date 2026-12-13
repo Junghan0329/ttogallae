@@ -1,5 +1,5 @@
 import { CalendarClock, ClipboardPaste, ExternalLink, Link2, MapPin, Sparkles } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { Card, EmptyState, PrimaryButton, TopBar } from '../components/ui'
 import { useCurrentPartner } from '../hooks/currentPartner'
@@ -8,8 +8,9 @@ import { downloadCalendarAlarm } from '../lib/calendarAlarm'
 import { describeLink, normalizeUrl } from '../lib/links'
 import {
   parseKoreanOpenTime,
+  clearPendingShare,
   parseSharedText,
-  takePendingShare,
+  peekPendingShare,
   toDateTimeLocalValue,
 } from '../lib/sharedText'
 import { sharedPlaceRepository } from '../repositories/sharedPlaceRepository'
@@ -52,7 +53,7 @@ function ShareForm({ existing }: { existing?: SharedPlace }) {
   const isEdit = Boolean(existing)
 
   // 안드로이드 share_target URL 파라미터 또는 로그인 전 임시 저장분 파싱
-  // useState 초기화 함수라서 딱 한 번만 실행된다 (takePendingShare 는 임시 저장분을 지우는 부수효과가 있음)
+  // 초기화 함수는 개발 모드(StrictMode)에서 두 번 불릴 수 있어서 여기선 읽기만 하고, 지우는 건 아래 effect 에서
   const [initialParsed] = useState(() => {
     if (existing) return null
     const title = searchParams.get('title') ?? ''
@@ -61,12 +62,15 @@ function ShareForm({ existing }: { existing?: SharedPlace }) {
     if (title || text || url) {
       return parseSharedText({ title, text, url })
     }
-    const pending = takePendingShare()
+    const pending = peekPendingShare()
     if (pending && (pending.title || pending.text || pending.url)) {
       return parseSharedText(pending)
     }
     return null
   })
+  useEffect(() => {
+    if (!existing) clearPendingShare()
+  }, [existing])
 
   const [pasteBox, setPasteBox] = useState('')
   const [pasteFeedback, setPasteFeedback] = useState<string | null>(

@@ -25,7 +25,8 @@ const SOURCE_TAG_RE = /^\s*\[(?:네이버\s*지도|네이버\s*플레이스|네�
 // '서울숲 브런치카페', '제주 흑돼지 본점', '광주식당 2호점' 같은 가게 이름을 주소로 오인하지 않게.
 const ADDRESS_HEAD_RE =
   /^(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|충청|전북|전남|전라|경북|경남|경상|제주)\S*\s+/
-const ADDRESS_ADMIN_RE = /(?:^|\s)\S*(?:시|도|구|군)\s/
+// 세종시는 구·군이 없어서 '세종 한누리대로 2130'처럼 쓰이므로 '세종' 단어 자체도 행정구역으로 본다
+const ADDRESS_ADMIN_RE = /(?:^|\s)(?:세종|\S*(?:시|도|구|군))\s/
 const ADDRESS_NUMBER_RE = /(?:로|길)\s*\d|\s\d+(?:-\d+)?(?:\s|$)/
 
 export function isAddressLine(line: string): boolean {
@@ -72,9 +73,15 @@ export function parseSharedText(payload: SharedTextPayload): ParsedSharedPlace {
   let mapUrl = ''
   let reservationUrl = ''
   let source: SharedPlaceSource = detectSourceFromRaw(combined)
+  // 인스타·유튜브·블로그는 예약 링크가 아니니 한마디 끝에 참고로만 붙인다
+  const referenceUrls: string[] = []
 
   for (const u of foundUrls) {
     const info = describeLink(u)
+    if (info.kind === 'instagram' || info.kind === 'youtube' || info.kind === 'blog') {
+      referenceUrls.push(u)
+      continue
+    }
     if (info.isReservation) {
       if (!reservationUrl) reservationUrl = u
       continue
@@ -127,7 +134,12 @@ export function parseSharedText(payload: SharedTextPayload): ParsedSharedPlace {
   }
 
   const region = address ? deriveRegion(address, address).slice(0, 30) : ''
-  const note = noteParts.join(' ').slice(0, 200)
+  // 참고 링크는 200자 안에 통째로 들어갈 때만 붙인다 (잘린 주소는 쓸모없으니까)
+  let note = noteParts.join(' ').slice(0, 200)
+  for (const u of referenceUrls) {
+    const next = note ? `${note} ${u}` : u
+    if (next.length <= 200) note = next
+  }
 
   return {
     placeName,
@@ -149,14 +161,22 @@ export function savePendingShare(payload: SharedTextPayload) {
   }
 }
 
-export function takePendingShare(): SharedTextPayload | null {
+/** 로그인 전에 받아둔 공유 내용 읽기 (지우지 않음 — 렌더 중에 여러 번 불려도 안전) */
+export function peekPendingShare(): SharedTextPayload | null {
   try {
     const raw = sessionStorage.getItem(PENDING_SHARE_KEY)
-    if (!raw) return null
-    sessionStorage.removeItem(PENDING_SHARE_KEY)
-    return JSON.parse(raw) as SharedTextPayload
+    return raw ? (JSON.parse(raw) as SharedTextPayload) : null
   } catch {
     return null
+  }
+}
+
+/** 공유 폼에 채운 뒤 임시 저장분 지우기 (effect 에서 호출) */
+export function clearPendingShare(): void {
+  try {
+    sessionStorage.removeItem(PENDING_SHARE_KEY)
+  } catch {
+    /* 저장소를 못 쓰는 환경이면 무시 */
   }
 }
 
@@ -189,6 +209,8 @@ export function parseKoreanOpenTime(note: string, now: Date = new Date()): Date 
   // 시각 추출: "오후 2시 30분", "9시 30분", "09:30", "14시"
   let hour: number | null = null
   let minute = 0
+  // "밤 12시" = 다음 날 0시
+  let nextDay = false
 
   const koreanTime = text.match(/(오전|오후|저녁|밤|낮)?\s*(\d{1,2})\s*시(?!간)(?:\s*(\d{1,2})\s*분|\s*(반))?/)
   const colonTime = text.match(/(오전|오후)?\s*(\d{1,2}):(\d{2})/)
@@ -197,7 +219,10 @@ export function parseKoreanOpenTime(note: string, now: Date = new Date()): Date 
     const meridiem = koreanTime[1]
     hour = Number(koreanTime[2])
     minute = koreanTime[4] ? 30 : koreanTime[3] ? Number(koreanTime[3]) : 0
-    if ((meridiem === '오후' || meridiem === '저녁' || meridiem === '밤' || meridiem === '낮') && hour < 12) {
+    if (meridiem === '밤' && hour === 12) {
+      hour = 0
+      nextDay = true
+    } else if ((meridiem === '오후' || meridiem === '저녁' || meridiem === '밤' || meridiem === '낮') && hour < 12) {
       hour += 12
     } else if (meridiem === '오전' && hour === 12) {
       hour = 0
@@ -213,6 +238,11 @@ export function parseKoreanOpenTime(note: string, now: Date = new Date()): Date 
   if (hour === null || hour > 23 || minute > 59) return null
 
   const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0, 0)
+  // 날짜를 정한 뒤 "밤 12시"면 하루 넘긴다 (예: 내일 밤 12시 = 모레 0시)
+  const done = (d: Date) => {
+    if (nextDay) d.setDate(d.getDate() + 1)
+    return d
+  }
 
   // 1) "M월 D일" 또는 "M/D"
   const monthDay = text.match(/(\d{1,2})\s*(?:월|\/)\s*(\d{1,2})\s*일?/)
@@ -221,6 +251,7 @@ export function parseKoreanOpenTime(note: string, now: Date = new Date()): Date 
     const d = Number(monthDay[2])
     if (m >= 0 && m <= 11 && d >= 1 && d <= 31) {
       target.setMonth(m, d)
+      done(target)
       if (target.getTime() < now.getTime() - 60_000) {
         target.setFullYear(target.getFullYear() + 1)
       }
@@ -231,14 +262,14 @@ export function parseKoreanOpenTime(note: string, now: Date = new Date()): Date 
   // 2) "오늘" / "내일" / "모레"
   if (/모레/.test(text)) {
     target.setDate(target.getDate() + 2)
-    return target
+    return done(target)
   }
   if (/내일/.test(text)) {
     target.setDate(target.getDate() + 1)
-    return target
+    return done(target)
   }
   if (/오늘/.test(text)) {
-    return target
+    return done(target)
   }
 
   // 3) "화요일" / "다음주 화요일" / "(화)"
@@ -250,10 +281,11 @@ export function parseKoreanOpenTime(note: string, now: Date = new Date()): Date 
     if (diff === 0 && target.getTime() <= now.getTime()) diff = 7
     if (nextWeek && diff < 7) diff += 7
     target.setDate(target.getDate() + diff)
-    return target
+    return done(target)
   }
 
   // 날짜 언급 없이 시각만 있으면 오늘(지났으면 내일)
+  done(target)
   if (target.getTime() <= now.getTime()) {
     target.setDate(target.getDate() + 1)
   }

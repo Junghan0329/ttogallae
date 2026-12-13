@@ -47,8 +47,12 @@ export function useSession(): Session | null | undefined {
 export async function signOut() {
   // 이 기기의 푸시 구독을 먼저 지운다. 안 그러면 같은 폰에서 다른 계정으로 바꿔도
   // 이전 계정 짝꿍의 알림이 계속 오고, 새 계정은 같은 endpoint 행을 못 덮어써서 알림 켜기가 실패한다
-  const userId = (await supabase.auth.getSession()).data.session?.user.id
-  if (userId) await disableDeviceNotifications(userId)
+  // 인터넷이 불안정해도 로그아웃이 오래 멈추지 않게 최대 2.5초만 기다린다
+  const cleanup = (async () => {
+    const userId = (await supabase.auth.getSession()).data.session?.user.id
+    if (userId) await disableDeviceNotifications(userId)
+  })().catch(() => undefined)
+  await Promise.race([cleanup, new Promise((resolve) => setTimeout(resolve, 2500))])
   const { error } = await supabase.auth.signOut()
   if (error) await supabase.auth.signOut({ scope: 'local' })
 }

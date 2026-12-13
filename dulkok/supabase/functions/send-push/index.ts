@@ -52,12 +52,14 @@ Deno.serve(async (req) => {
     }
 
     // 같은 공유로 여러 번 불러도 한 번만 보낸다 (push_sent_at 이 비어 있을 때만 원자적으로 차지)
-    const { data: claimed } = await admin
+    const { data: claimed, error: claimErr } = await admin
       .from('shared_places')
       .update({ push_sent_at: new Date().toISOString() })
       .eq('id', place.id)
       .is('push_sent_at', null)
       .select('id')
+    // DB 오류(컬럼 미적용 등)는 '이미 보냄'으로 숨기지 말고 500 으로 드러낸다
+    if (claimErr) throw claimErr
     if (!claimed?.length) {
       return new Response(JSON.stringify({ skipped: 'already-sent' }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },

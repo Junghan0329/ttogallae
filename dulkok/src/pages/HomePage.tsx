@@ -8,12 +8,14 @@ import { PartnerSwitcher } from '../components/PartnerSwitcher'
 import { Chip, CoupleHearts, EmptyState, primaryLinkClass } from '../components/ui'
 import { VisitCard } from '../components/VisitCard'
 import { useCouple, useSharedPlaces, useUnreadSharedPlaces, useVisits } from '../hooks/data'
+import { useCurrentPartner } from '../hooks/currentPartner'
 import { useVisitMasker } from '../hooks/secretReview'
 import { CATEGORIES } from '../lib/constants'
 import { dayCount, upcomingAnniversaries } from '../lib/dday'
 import { describeLink } from '../lib/links'
 import { todayYmd } from '../lib/format'
 import { averageRating, bothWantRevisit } from '../lib/match'
+import { latestVisitsOf } from '../lib/revisits'
 import { pickMemory } from '../lib/memories'
 import type { Partner, PlaceCategory, PlaceVisit } from '../types'
 
@@ -52,9 +54,12 @@ const MEMORY_DISMISS_KEY = 'ttogallae.memoryDismissed'
 /** visits 는 홈에서 시크릿 후기로 가린 사본 (봉인된 짝꿍 후기는 둘 다 또갈래 판단에 안 씀) */
 function MemoryCard({ visits }: { visits: PlaceVisit[] | undefined }) {
   const [today] = useState(todayYmd)
+  // 같은 폰에서 다른 커플 계정으로 바꿔 들어가도 섞이지 않게 커플 id 를 같이 적는다
+  const { membership } = useCurrentPartner()
+  const dismissValue = `${membership?.coupleId ?? ''}:${today}`
   const [dismissed, setDismissed] = useState(() => {
     try {
-      return localStorage.getItem(MEMORY_DISMISS_KEY) === today
+      return localStorage.getItem(MEMORY_DISMISS_KEY) === dismissValue
     } catch {
       return false
     }
@@ -65,7 +70,7 @@ function MemoryCard({ visits }: { visits: PlaceVisit[] | undefined }) {
   const close = () => {
     setDismissed(true)
     try {
-      localStorage.setItem(MEMORY_DISMISS_KEY, today)
+      localStorage.setItem(MEMORY_DISMISS_KEY, dismissValue)
     } catch {
       /* 무시 */
     }
@@ -102,7 +107,8 @@ function RouletteEntry() {
   const shared = useSharedPlaces()
   const visits = useVisits()
   const count =
-    (shared?.filter((s) => s.status === 'saved').length ?? 0) + (visits?.filter(bothWantRevisit).length ?? 0)
+    (shared?.filter((s) => s.status === 'saved').length ?? 0) +
+    (visits ? latestVisitsOf(visits).filter(bothWantRevisit).length : 0)
   if (count === 0) return null
   return (
     <Link

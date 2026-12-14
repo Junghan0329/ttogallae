@@ -26,9 +26,10 @@ import {
 import { useCouple, useVisit } from '../hooks/data'
 import { useCurrentPartner } from '../hooks/currentPartner'
 import { useVisitChain } from '../hooks/revisits'
+import { useBodyScrollLock } from '../hooks/scrollLock'
 import { useVisitMasker } from '../hooks/secretReview'
 import { CATEGORY_MAP, PARTNER_IDS, PARTNER_THEME } from '../lib/constants'
-import { anniversaryLabel, dayCount } from '../lib/dday'
+import { anniversaryLabel, visitDayLabel } from '../lib/dday'
 import { differenceInCalendarDays, parseISO } from 'date-fns'
 import { formatDate, todayYmd } from '../lib/format'
 import { averageRating, type MaskedVisit } from '../lib/match'
@@ -93,7 +94,6 @@ function VisitDetailBody({ id }: { id?: string }) {
   }
 
   const cat = CATEGORY_MAP[visit.category]
-  const days = dayCount(couple.anniversaryDate, visit.visitDate)
   const anniv = anniversaryLabel(couple.anniversaryDate, visit.visitDate)
 
   return (
@@ -144,7 +144,7 @@ function VisitDetailBody({ id }: { id?: string }) {
             </button>
           </div>
           <p className="mt-3 font-serif text-[16px] text-primary tabular">
-            {formatDate(visit.visitDate)} · 만난 지 {days}일째
+            {formatDate(visit.visitDate)} · {visitDayLabel(couple.anniversaryDate, visit.visitDate)}
           </p>
           {anniv && (
             <span className="mt-2 inline-block -rotate-2 rounded-full bg-amber px-2.5 py-1 text-xs font-bold shadow-sm">
@@ -431,6 +431,7 @@ function Gallery({ photoIds, alt }: { photoIds: string[]; alt: string }) {
   const [index, setIndex] = useState(0)
   const [zoom, setZoom] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
+  useBodyScrollLock(zoom !== null)
 
   if (photoIds.length === 0) {
     return <PhotoImg className="aspect-[4/3] w-full" />

@@ -41,6 +41,12 @@ function kakaoId(v: PlaceVisit): string | null {
 const byDate = (a: PlaceVisit, b: PlaceVisit) =>
   a.visitDate.localeCompare(b.visitDate) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)
 
+function pushTo<K, V>(map: Map<K, V[]>, key: K, value: V) {
+  const list = map.get(key)
+  if (list) list.push(value)
+  else map.set(key, [value])
+}
+
 export function buildVisitChains(visits: PlaceVisit[]): Map<string, VisitChainInfo> {
   // union-find
   const parent = new Map<string, string>()
@@ -66,9 +72,9 @@ export function buildVisitChains(visits: PlaceVisit[]): Map<string, VisitChainIn
   const byName = new Map<string, PlaceVisit[]>()
   for (const v of visits) {
     const k = kakaoId(v)
-    if (k) byKakao.set(k, [...(byKakao.get(k) ?? []), v])
+    if (k) pushTo(byKakao, k, v)
     const n = nameKey(v)
-    if (n) byName.set(n, [...(byName.get(n) ?? []), v])
+    if (n) pushTo(byName, n, v)
   }
   for (const list of byKakao.values()) for (let i = 1; i < list.length; i++) union(list[0].id, list[i].id)
   for (const list of byName.values()) {
@@ -80,7 +86,7 @@ export function buildVisitChains(visits: PlaceVisit[]): Map<string, VisitChainIn
   const groups = new Map<string, PlaceVisit[]>()
   for (const v of visits) {
     const r = find(v.id)
-    groups.set(r, [...(groups.get(r) ?? []), v])
+    pushTo(groups, r, v)
   }
   const result = new Map<string, VisitChainInfo>()
   for (const list of groups.values()) {
@@ -88,6 +94,24 @@ export function buildVisitChains(visits: PlaceVisit[]): Map<string, VisitChainIn
     chain.visits.forEach((v, i) => result.set(v.id, { chain, index: i + 1, total: chain.visits.length }))
   }
   return result
+}
+
+/** 장소마다 가장 최근 방문 하나씩 (룰렛·추억처럼 "장소" 단위로 볼 때) */
+export function latestVisitsOf(visits: PlaceVisit[]): PlaceVisit[] {
+  const chains = visitChainsOf(visits)
+  const seen = new Set<VisitChain>()
+  const out: PlaceVisit[] = []
+  for (const v of visits) {
+    const info = chains.get(v.id)
+    if (!info) {
+      out.push(v)
+      continue
+    }
+    if (seen.has(info.chain)) continue
+    seen.add(info.chain)
+    out.push(info.chain.visits[info.chain.visits.length - 1])
+  }
+  return out
 }
 
 // 같은 기록 배열이면 다시 계산하지 않는다 (React Query 는 바뀌지 않은 데이터의 배열을 그대로 돌려준다)

@@ -1,9 +1,10 @@
 import { Camera, Copy, Download, Share2, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePreferredMapApp } from '../hooks/mapApp'
+import { useBodyScrollLock } from '../hooks/scrollLock'
 import { useVisitMasker } from '../hooks/secretReview'
 import { CATEGORY_MAP, REVISIT_MAP } from '../lib/constants'
-import { dayCount } from '../lib/dday'
+import { visitDayLabel } from '../lib/dday'
 import { formatDate } from '../lib/format'
 import { downloadPolaroid, renderPolaroid, sharePolaroid } from '../lib/polaroid'
 import { buildShareText, canNativeShare, copyText, nativeShare } from '../lib/share'
@@ -27,6 +28,7 @@ export function ShareSheet({
 }) {
   // 시크릿 후기로 가린 짝꿍 후기는 공유 글에도 넣지 않는다
   const visit = useVisitMasker()(rawVisit)
+  useBodyScrollLock()
   const hasReview = Object.values(visit.reviews).some(Boolean)
   const [withReviews, setWithReviews] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
@@ -87,7 +89,7 @@ export function ShareSheet({
         placeName: visit.placeName,
         region: visit.region,
         dateText: formatDate(visit.visitDate),
-        dayText: `만난 지 ${dayCount(couple.anniversaryDate, visit.visitDate)}일째`,
+        dayText: visitDayLabel(couple.anniversaryDate, visit.visitDate),
         fallbackEmoji: CATEGORY_MAP[visit.category]?.emoji ?? '📍',
         reviewLines,
         footer: `${a.avatarEmoji} ${a.name} 💕 ${b.name} ${b.avatarEmoji} · 또갈래`,
@@ -130,7 +132,7 @@ export function ShareSheet({
         role="dialog"
         aria-label="장소 공유"
         onClick={(e) => e.stopPropagation()}
-        className="animate-pop-in max-h-[92dvh] w-full max-w-[430px] overflow-y-auto rounded-t-3xl bg-paper px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+16px)]"
+        className="animate-pop-in max-h-[92dvh] w-full max-w-[430px] overflow-y-auto overscroll-contain rounded-t-3xl bg-paper px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+16px)]"
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
         <div className="mb-3 flex items-center justify-between">
@@ -157,7 +159,7 @@ export function ShareSheet({
           </label>
         )}
 
-        <pre className="max-h-64 overflow-y-auto rounded-2xl border border-line bg-surface p-4 font-sans text-[13px] leading-relaxed whitespace-pre-wrap break-all text-ink select-all">
+        <pre className="max-h-64 overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-4 font-sans text-[13px] leading-relaxed whitespace-pre-wrap break-all text-ink select-all">
           {text}
         </pre>
 

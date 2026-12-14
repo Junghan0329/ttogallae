@@ -151,11 +151,13 @@ export function LocationPicker({
   const [searching, setSearching] = useState(false)
   const [searchNotice, setSearchNotice] = useState('')
   const [listOpen, setListOpen] = useState(false)
-  const [selected, setSelected] = useState<kakao.maps.services.PlacesSearchResultItem | null>(null)
+  const [selected, setSelectedState] = useState<kakao.maps.services.PlacesSearchResultItem | null>(null)
+  // 지도 칸 크기 변화 콜백(ResizeObserver)이 화면 갱신 효과보다 먼저 돌 수 있어서, 고른 장소는 ref 에 바로 적어 둔다
   const selectedRef = useRef(selected)
-  useEffect(() => {
-    selectedRef.current = selected
-  }, [selected])
+  const setSelected = useCallback((item: kakao.maps.services.PlacesSearchResultItem | null) => {
+    selectedRef.current = item
+    setSelectedState(item)
+  }, [])
 
   const mapBoxRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<kakao.maps.Map | null>(null)
@@ -248,19 +250,22 @@ export function LocationPicker({
       overlaysRef.current = []
       mapRef.current = null
     }
-  }, [sdkState, initialLat, initialLng, hasInitial])
+  }, [sdkState, initialLat, initialLng, hasInitial, setSelected])
 
-  const selectItem = useCallback((item: kakao.maps.services.PlacesSearchResultItem) => {
-    const map = mapRef.current
-    const lat = Number(item.y)
-    const lng = Number(item.x)
-    if (!map || !Number.isFinite(lat) || !Number.isFinite(lng)) return
-    setSelected(item)
-    setListOpen(false)
-    map.setLevel(3)
-    map.setCenter(new kakao.maps.LatLng(lat, lng))
-    inputRef.current?.blur()
-  }, [])
+  const selectItem = useCallback(
+    (item: kakao.maps.services.PlacesSearchResultItem) => {
+      const map = mapRef.current
+      const lat = Number(item.y)
+      const lng = Number(item.x)
+      if (!map || !Number.isFinite(lat) || !Number.isFinite(lng)) return
+      setSelected(item)
+      setListOpen(false)
+      map.setLevel(3)
+      map.setCenter(new kakao.maps.LatLng(lat, lng))
+      inputRef.current?.blur()
+    },
+    [setSelected],
+  )
 
   // 검색 결과를 지도 위 번호 핀으로 (누르면 그 장소 선택)
   useEffect(() => {
@@ -290,48 +295,51 @@ export function LocationPicker({
     })
   }, [results, selected, selectItem])
 
-  const runSearch = useCallback((raw: string) => {
-    const keyword = raw.trim()
-    const places = placesRef.current
-    const map = mapRef.current
-    if (!places || !map || !keyword) return
-    const reqId = ++reqIdRef.current
-    setSearching(true)
-    setSearchNotice('')
-    setSelected(null)
-    places.keywordSearch(keyword, (data, status) => {
-      if (reqId !== reqIdRef.current || !mapRef.current) return
-      setSearching(false)
-      if (status === kakao.maps.services.Status.OK) {
-        setResults(data)
-        setListOpen(true)
-        // 목록이 열려 지도 칸 크기가 바뀐 다음 프레임에 맞춘다
-        requestAnimationFrame(() => {
-          const m = mapRef.current
-          if (!m || reqId !== reqIdRef.current) return
-          m.relayout()
-          if (data.length === 1) {
-            m.setLevel(4)
-            m.setCenter(new kakao.maps.LatLng(Number(data[0].y), Number(data[0].x)))
-            return
-          }
-          const bounds = new kakao.maps.LatLngBounds()
-          for (const item of data) bounds.extend(new kakao.maps.LatLng(Number(item.y), Number(item.x)))
-          // 아래 목록 시트(지도 높이의 55%)에 핀이 가리지 않게 그만큼 아래 여백을 둔다
-          const h = mapBoxRef.current?.clientHeight ?? 0
-          m.setBounds(bounds, 48, 32, Math.round(h * 0.55) + 24, 32)
-        })
-      } else {
-        setResults([])
-        setListOpen(false)
-        setSearchNotice(
-          status === kakao.maps.services.Status.ZERO_RESULT
-            ? `'${keyword}' 검색 결과가 없어. 동네 이름을 같이 넣어봐`
-            : '검색하다가 문제가 생겼어. 잠시 후 다시 해봐',
-        )
-      }
-    })
-  }, [])
+  const runSearch = useCallback(
+    (raw: string) => {
+      const keyword = raw.trim()
+      const places = placesRef.current
+      const map = mapRef.current
+      if (!places || !map || !keyword) return
+      const reqId = ++reqIdRef.current
+      setSearching(true)
+      setSearchNotice('')
+      setSelected(null)
+      places.keywordSearch(keyword, (data, status) => {
+        if (reqId !== reqIdRef.current || !mapRef.current) return
+        setSearching(false)
+        if (status === kakao.maps.services.Status.OK) {
+          setResults(data)
+          setListOpen(true)
+          // 목록이 열려 지도 칸 크기가 바뀐 다음 프레임에 맞춘다
+          requestAnimationFrame(() => {
+            const m = mapRef.current
+            if (!m || reqId !== reqIdRef.current) return
+            m.relayout()
+            if (data.length === 1) {
+              m.setLevel(4)
+              m.setCenter(new kakao.maps.LatLng(Number(data[0].y), Number(data[0].x)))
+              return
+            }
+            const bounds = new kakao.maps.LatLngBounds()
+            for (const item of data) bounds.extend(new kakao.maps.LatLng(Number(item.y), Number(item.x)))
+            // 아래 목록 시트(지도 높이의 55%)에 핀이 가리지 않게 그만큼 아래 여백을 둔다
+            const h = mapBoxRef.current?.clientHeight ?? 0
+            m.setBounds(bounds, 48, 32, Math.round(h * 0.55) + 24, 32)
+          })
+        } else {
+          setResults([])
+          setListOpen(false)
+          setSearchNotice(
+            status === kakao.maps.services.Status.ZERO_RESULT
+              ? `'${keyword}' 검색 결과가 없어. 동네 이름을 같이 넣어봐`
+              : '검색하다가 문제가 생겼어. 잠시 후 다시 해봐',
+          )
+        }
+      })
+    },
+    [setSelected],
+  )
 
   // 이름을 먼저 적고 열었으면 바로 찾아준다 (이미 위치가 있는 기록을 고칠 땐 지도를 그대로 둔다)
   const autoSearched = useRef(false)
@@ -378,7 +386,7 @@ export function LocationPicker({
       },
       { enableHighAccuracy: true, timeout: 8000 },
     )
-  }, [])
+  }, [setSelected])
 
   const handleRetry = () => {
     setSdkState('loading')

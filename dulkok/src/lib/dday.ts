@@ -7,6 +7,12 @@ export function dayCount(anniversaryYmd: string, onYmd?: string): number {
   return differenceInCalendarDays(on, base) + 1
 }
 
+/** 기록 날짜 옆 표시: 사귄 날부터는 '만난 지 N일째', 그 전(썸 타던 때)이면 '사귀기 N일 전' */
+export function visitDayLabel(anniversaryYmd: string, onYmd: string): string {
+  const n = dayCount(anniversaryYmd, onYmd)
+  return n >= 1 ? `만난 지 ${n}일째` : `사귀기 ${1 - n}일 전`
+}
+
 /** 100일 단위·주년 당일 또는 ±1일이면 기념일 이름, 아니면 null */
 export function anniversaryLabel(anniversaryYmd: string, onYmd: string): string | null {
   const n = dayCount(anniversaryYmd, onYmd)

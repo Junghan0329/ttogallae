@@ -2,7 +2,7 @@ import { Images } from 'lucide-react'
 import { Link } from 'react-router'
 import { useVisitChain } from '../hooks/revisits'
 import { useVisitMasker } from '../hooks/secretReview'
-import { anniversaryLabel, dayCount } from '../lib/dday'
+import { anniversaryLabel, visitDayLabel } from '../lib/dday'
 import { CATEGORY_MAP, PARTNER_IDS } from '../lib/constants'
 import { formatDate } from '../lib/format'
 import { findReservationLink } from '../lib/links'
@@ -28,7 +28,6 @@ export function VisitCard({
   const chain = useVisitChain(rawVisit.id)
   const nth = chain && chain.total > 1 ? `🔁 ${chain.index}번째 방문` : null
   const cat = CATEGORY_MAP[visit.category]
-  const days = dayCount(couple.anniversaryDate, visit.visitDate)
   const anniv = anniversaryLabel(couple.anniversaryDate, visit.visitDate)
 
   if (compact) {
@@ -111,7 +110,7 @@ export function VisitCard({
           <MatchBadge visit={visit} />
         </div>
         <p className="mt-1.5 text-xs font-medium text-ink-sub tabular">
-          {formatDate(visit.visitDate)} · 만난 지 {days}일째
+          {formatDate(visit.visitDate)} · {visitDayLabel(couple.anniversaryDate, visit.visitDate)}
           {findReservationLink(visit.links) && (
             <span className="ml-1.5 inline-block rounded-full bg-primary-tint px-1.5 py-0.5 text-[11px] font-bold whitespace-nowrap text-primary-dark">
               📅 예약

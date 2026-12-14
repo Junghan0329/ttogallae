@@ -1,6 +1,7 @@
 import type { PlaceCategory, PlaceVisit, SharedPlace } from '../types'
 import { CATEGORIES } from './constants'
 import { bothWantRevisit } from './match'
+import { latestVisitsOf } from './revisits'
 
 /** 룰렛 후보: 공유함의 가고 싶은 곳(아직 안 간 곳) + 둘 다 또 가고 싶다고 한 기록 */
 export type RouletteCandidate =
@@ -22,14 +23,17 @@ export function buildCandidates(shared: SharedPlace[], visits: PlaceVisit[]): Ro
   const a: RouletteCandidate[] = shared
     .filter((s) => s.status === 'saved')
     .map((s) => ({ kind: 'shared', id: `s:${s.id}`, placeName: s.placeName, region: s.region.trim(), item: s }))
-  const b: RouletteCandidate[] = visits.filter(bothWantRevisit).map((v) => ({
-    kind: 'revisit',
-    id: `v:${v.id}`,
-    placeName: v.placeName,
-    region: v.region.trim(),
-    category: v.category,
-    visit: v,
-  }))
+  // 여러 번 간 곳은 한 번만, 마지막으로 갔을 때도 둘 다 또 가고 싶다고 한 곳만
+  const b: RouletteCandidate[] = latestVisitsOf(visits)
+    .filter(bothWantRevisit)
+    .map((v) => ({
+      kind: 'revisit',
+      id: `v:${v.id}`,
+      placeName: v.placeName,
+      region: v.region.trim(),
+      category: v.category,
+      visit: v,
+    }))
   return [...a, ...b]
 }
 

@@ -163,6 +163,22 @@ const visits: PlaceVisit[] = [
     },
     createdBy: 'partner_b',
   }),
+  // 🔁 같은 곳 재방문 미리보기: 몽글몽글 카페 첫 방문 (v1 이 2번째)
+  visit({
+    id: 'v8',
+    placeName: '몽글몽글 카페',
+    region: '성수동',
+    address: '서울 성동구 연무장길 12',
+    category: 'cafe',
+    visitDate: ymd(150),
+    lat: 37.5446,
+    lng: 127.0557,
+    tags: ['분위기맛집'],
+    reviews: {
+      partner_a: { partnerId: 'partner_a', rating: 4.5, revisitIntent: 'yes', comment: '첫 데이트 카페 ☕', updatedAt: iso(150) },
+      partner_b: { partnerId: 'partner_b', rating: 4.5, revisitIntent: 'yes', comment: '또 오자!', updatedAt: iso(150) },
+    },
+  }),
 ]
 
 /** 쿼리 캐시에 데모 데이터를 채워 넣는다. 서버 요청이 다시 나가지 않게 기본 옵션도 바꾼다 */

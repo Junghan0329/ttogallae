@@ -182,7 +182,7 @@ export default function CollectionsPage() {
                 {bothRevisit.length > 0 && (
                   <Link
                     to="/roulette?from=revisit"
-                    className="squish -mb-2 flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-primary-soft bg-primary-tint/60 text-[13px] font-bold text-primary-dark"
+                    className="squish flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-primary-soft bg-primary-tint/60 text-[13px] font-bold text-primary-dark"
                   >
                     🎲 둘 다 또갈래 중에서 랜덤 뽑기
                   </Link>

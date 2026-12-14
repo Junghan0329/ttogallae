@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import { captureAuthLinkError } from './lib/authLinkError'
 import { registerServiceWorker } from './lib/notifications'
 import { isDemo } from './lib/supabase'
 
@@ -35,6 +36,7 @@ async function start() {
     const { seedDemo } = await import('./dev/demo')
     seedDemo()
   }
+  captureAuthLinkError() // 만료된 메일 링크로 들어왔으면 로그인 화면에서 안내할 수 있게 먼저 챙겨 둔다
   lockMobileZoom()
   registerServiceWorker()
   createRoot(document.getElementById('root')!).render(

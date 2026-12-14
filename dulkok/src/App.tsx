@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import { AppLayout, BareLayout } from './components/AppLayout'
+import { PasswordRecoveryScreen } from './components/PasswordRecoveryScreen'
 import { AuthProvider } from './hooks/auth'
 import { RealtimeSync } from './hooks/data'
 import { queryClient } from './lib/queryClient'
@@ -64,6 +65,7 @@ export default function App() {
       <AuthProvider>
         <RealtimeSync />
         <RouterProvider router={router} />
+        <PasswordRecoveryScreen />
       </AuthProvider>
     </QueryClientProvider>
   )

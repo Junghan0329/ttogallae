@@ -7,10 +7,18 @@ import { useSession } from '../hooks/auth'
 import { useGate } from '../hooks/data'
 import { useOAuthRelease } from '../hooks/useOAuthRelease'
 import { getSavedEmail, isRememberEnabled, setRememberEnabled, setSavedEmail } from '../lib/authStorage'
+import { clearAuthLinkError, takeAuthLinkError } from '../lib/authLinkError'
 import { appUrl, inviteUrl, pendingInvite } from '../lib/invite'
 import { errorMessage, fetchEnabledOAuthProviders, supabase } from '../lib/supabase'
 
-type Mode = 'login' | 'signup'
+type Mode = 'login' | 'signup' | 'reset'
+
+const RESEND_COOLDOWN_MS = 60_000
+
+/** 인증 안 된 이메일로 로그인하려는 경우 */
+function isEmailNotConfirmed(e: { message?: string; code?: string }) {
+  return e.code === 'email_not_confirmed' || /Email not confirmed/i.test(e.message ?? '')
+}
 
 /** 같은 이메일로 이미 가입된 경우 (이메일 가입 또는 구글로 먼저 가입) */
 function isAlreadyRegistered(e: { message?: string; code?: string }) {
@@ -35,6 +43,19 @@ export default function LoginPage() {
   const session = useSession()
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  // 만료됐거나 이미 쓴 메일 링크로 들어온 경우 (main.tsx 가 주소에서 옮겨 둔 것)
+  const [linkError, setLinkError] = useState(takeAuthLinkError)
+  // 인증 메일을 다시 받을 수 있게 버튼을 보여줄지 (가입 직후 · 인증 전 로그인 시도 · 만료 링크)
+  const [canResend, setCanResend] = useState(false)
+  const [resendBusy, setResendBusy] = useState(false)
+  const [resendLockedUntil, setResendLockedUntil] = useState(0)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (resendLockedUntil <= now) return
+    const t = window.setTimeout(() => setNow(Date.now()), 1000)
+    return () => window.clearTimeout(t)
+  }, [resendLockedUntil, now])
+  const resendWait = Math.max(0, Math.ceil((resendLockedUntil - now) / 1000))
   // Supabase 에서 켜진 소셜 로그인만 버튼을 보여준다 (켜지지 않은 공급자는 숨김)
   const { data: providers = [] } = useQuery({
     queryKey: ['oauthProviders'],
@@ -76,6 +97,43 @@ export default function LoginPage() {
     }
   }, [])
 
+  function dismissLinkError() {
+    clearAuthLinkError()
+    setLinkError(null)
+  }
+
+  function changeMode(m: Mode) {
+    setMode(m)
+    setError(null)
+    setNotice(null)
+    setCanResend(false)
+  }
+
+  /** 가입 인증 메일 다시 보내기 (1분에 한 번) */
+  async function resendSignup() {
+    setError(null)
+    setNotice(null)
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('인증 메일을 받을 이메일 주소를 적어줘')
+    if (resendWait > 0) return
+    setResendBusy(true)
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+        options: { emailRedirectTo: pendingInvite() ? inviteUrl(pendingInvite()) : appUrl() },
+      })
+      if (error) throw error
+      setResendLockedUntil(Date.now() + RESEND_COOLDOWN_MS)
+      setNow(Date.now())
+      setNotice('인증 메일을 다시 보냈어 📮 가장 최근에 온 메일의 링크를 눌러줘')
+      dismissLinkError()
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setResendBusy(false)
+    }
+  }
+
   if (gate === 'ready') return <Navigate to="/" replace />
   if (gate === 'noProfile' || gate === 'noCouple') return <Navigate to="/onboarding" replace />
   // 서버 설정이 없을 때(unconfigured)는 바깥 BareLayout 이 SetupNotice 로 먼저 처리한다
@@ -115,6 +173,7 @@ export default function LoginPage() {
     setError(null)
     setNotice(null)
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('이메일 주소를 확인해줘')
+    if (mode === 'reset') return sendReset()
     if (password.length < 6) return setError('비밀번호는 6자 이상이어야 해')
     if (mode === 'signup' && password !== password2) return setError('비밀번호 두 개가 서로 달라')
     const mySeq = ++reqSeq.current
@@ -166,11 +225,13 @@ export default function LoginPage() {
               : '메일함에 가입 인증 링크를 보냈어. 링크를 누른 다음 여기서 로그인해줘 📮',
           )
           setMode('login')
+          setCanResend(true)
         }
       }
     } catch (e) {
       if (!stale()) {
         const err = e as { message?: string; code?: string }
+        if (mode === 'login' && isEmailNotConfirmed(err)) setCanResend(true)
         const wrong =
           mode === 'login' &&
           (err?.code === 'invalid_credentials' || /Invalid login credentials/i.test(err?.message ?? ''))
@@ -183,6 +244,29 @@ export default function LoginPage() {
       }
     } finally {
       if (!stale()) {
+        busyRef.current = false
+        setBusy(false)
+      }
+    }
+  }
+
+  /** 비밀번호 재설정 메일 보내기. 가입 여부는 드러내지 않게 결과 문구를 하나로 쓴다 */
+  async function sendReset() {
+    const mySeq = ++reqSeq.current
+    busyRef.current = true
+    setBusy(true)
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: appUrl() })
+      if (error) throw error
+      if (reqSeq.current !== mySeq) return
+      setNotice(
+        '이 이메일로 가입돼 있으면 비밀번호 재설정 링크를 보냈어 📮 메일의 링크를 누르면 새 비밀번호를 정할 수 있어',
+      )
+      dismissLinkError()
+    } catch (e) {
+      if (reqSeq.current === mySeq) setError(errorMessage(e))
+    } finally {
+      if (reqSeq.current === mySeq) {
         busyRef.current = false
         setBusy(false)
       }
@@ -210,15 +294,52 @@ export default function LoginPage() {
         </p>
       )}
 
+      {linkError && (
+        <div role="alert" className="mt-8 rounded-3xl border-2 border-amber/60 bg-amber-tint px-4 py-3.5 text-center">
+          <p className="text-sm font-bold text-amber-dark">
+            {linkError === 'expired'
+              ? '⏰ 메일 링크가 만료됐거나 이미 쓴 링크야'
+              : '🙈 로그인이 취소됐거나 링크를 쓸 수 없어'}
+          </p>
+          <p className="mt-1 text-xs text-ink-sub">
+            {linkError === 'expired'
+              ? '인증을 이미 마쳤다면 그냥 로그인하면 돼. 아니면 아래에 이메일을 적고 메일을 다시 받아줘'
+              : '한 번 더 시도해줘'}
+          </p>
+          {linkError === 'expired' && (
+            <div className="mt-2.5 flex gap-2">
+              <button
+                type="button"
+                onClick={resendSignup}
+                disabled={resendBusy || resendWait > 0}
+                className="squish flex-1 rounded-full bg-surface py-2 text-xs font-bold text-ink shadow-card disabled:opacity-50"
+              >
+                {resendWait > 0 ? `${resendWait}초 뒤 다시` : '📮 인증 메일 다시 받기'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  changeMode('reset')
+                  dismissLinkError()
+                }}
+                className="squish flex-1 rounded-full bg-surface py-2 text-xs font-bold text-ink shadow-card"
+              >
+                🔑 비밀번호 재설정
+              </button>
+            </div>
+          )}
+          <button type="button" onClick={dismissLinkError} className="mt-2 text-[11px] text-ink-muted underline">
+            닫기
+          </button>
+        </div>
+      )}
+
       <div className="mt-8 grid grid-cols-2 rounded-full bg-primary-tint p-1">
         {(['login', 'signup'] as Mode[]).map((m) => (
           <button
             key={m}
             type="button"
-            onClick={() => {
-              setMode(m)
-              setError(null)
-            }}
+            onClick={() => changeMode(m)}
             className={`squish rounded-full py-2.5 text-sm font-bold transition-colors ${mode === m ? 'bg-surface text-primary-dark shadow-card' : 'text-ink-sub'}`}
           >
             {m === 'login' ? '로그인' : '회원가입'}
@@ -235,14 +356,21 @@ export default function LoginPage() {
           placeholder="이메일"
           className={input}
         />
-        <input
-          type="password"
-          autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="비밀번호 (6자 이상)"
-          className={input}
-        />
+        {mode === 'reset' && (
+          <p className="px-2 text-center text-[13px] text-ink-sub">
+            🔑 가입한 이메일을 적어줘. 새 비밀번호를 정하는 링크를 보내줄게
+          </p>
+        )}
+        {mode !== 'reset' && (
+          <input
+            type="password"
+            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="비밀번호 (6자 이상)"
+            className={input}
+          />
+        )}
         {mode === 'signup' && (
           <input
             type="password"
@@ -254,39 +382,81 @@ export default function LoginPage() {
           />
         )}
         {/* 로그인 유지는 이메일·소셜 로그인 모두에 적용, 이메일 저장은 로그인 모드에서만 */}
-        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 pt-1 text-[13px] font-medium text-ink-sub">
-          <label className="flex min-h-[36px] cursor-pointer items-center gap-1.5">
-            <input
-              type="checkbox"
-              checked={remember}
-              onChange={(e) => setRemember(e.target.checked)}
-              className="size-4 accent-primary"
-            />
-            로그인 유지
-          </label>
-          {mode === 'login' && (
-            <label className="flex min-h-[36px] cursor-pointer items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={saveEmail}
-                onChange={(e) => {
-                  setSaveEmail(e.target.checked)
-                  if (!e.target.checked) setSavedEmail(null) // 끄는 순간 바로 지운다 (공용 기기 대비)
-                }}
-                className="size-4 accent-primary"
-              />
-              이메일 저장
-            </label>
-          )}
-        </div>
-        <p className="text-center text-[11px] text-ink-muted">
-          {remember ? '공용 기기에서는 체크를 해제해줘' : '이 탭·앱을 닫으면 로그아웃돼 (새 탭에서는 다시 로그인)'}
-        </p>
+        {mode !== 'reset' && (
+          <>
+            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 pt-1 text-[13px] font-medium text-ink-sub">
+              <label className="flex min-h-[36px] cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(e) => setRemember(e.target.checked)}
+                  className="size-4 accent-primary"
+                />
+                로그인 유지
+              </label>
+              {mode === 'login' && (
+                <label className="flex min-h-[36px] cursor-pointer items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={saveEmail}
+                    onChange={(e) => {
+                      setSaveEmail(e.target.checked)
+                      if (!e.target.checked) setSavedEmail(null) // 끄는 순간 바로 지운다 (공용 기기 대비)
+                    }}
+                    className="size-4 accent-primary"
+                  />
+                  이메일 저장
+                </label>
+              )}
+            </div>
+            <p className="text-center text-[11px] text-ink-muted">
+              {remember ? '공용 기기에서는 체크를 해제해줘' : '이 탭·앱을 닫으면 로그아웃돼 (새 탭에서는 다시 로그인)'}
+            </p>
+          </>
+        )}
         {error && <p className="text-center text-[13px] font-medium text-primary-dark">{error}</p>}
         {notice && <p className="text-center text-[13px] font-medium text-sage">{notice}</p>}
+        {canResend && mode === 'login' && (
+          <button
+            type="button"
+            onClick={resendSignup}
+            disabled={resendBusy || resendWait > 0}
+            className="mx-auto block text-[13px] font-bold text-primary-dark underline disabled:no-underline disabled:opacity-50"
+          >
+            {resendBusy
+              ? '보내는 중…'
+              : resendWait > 0
+                ? `메일 다시 받기 (${resendWait}초 뒤)`
+                : '📮 인증 메일이 안 왔어? 다시 받기'}
+          </button>
+        )}
         <PrimaryButton type="submit" className="mt-2 w-full" disabled={busy || oauthBusy !== null}>
-          {busy ? '잠깐만… 💭' : mode === 'login' ? '로그인 💗' : '가입하기 💗'}
+          {busy
+            ? '잠깐만… 💭'
+            : mode === 'login'
+              ? '로그인 💗'
+              : mode === 'signup'
+                ? '가입하기 💗'
+                : '재설정 링크 받기 📮'}
         </PrimaryButton>
+        {mode === 'login' && (
+          <button
+            type="button"
+            onClick={() => changeMode('reset')}
+            className="mx-auto block pt-1 text-xs text-ink-muted underline"
+          >
+            비밀번호를 잊었어?
+          </button>
+        )}
+        {mode === 'reset' && (
+          <button
+            type="button"
+            onClick={() => changeMode('login')}
+            className="mx-auto block pt-1 text-xs text-ink-muted underline"
+          >
+            로그인으로 돌아가기
+          </button>
+        )}
       </form>
 
       {/* 소셜 로그인 (Google · 카카오) — Supabase 에서 켜진 것만 보인다 */}

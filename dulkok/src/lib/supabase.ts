@@ -103,6 +103,8 @@ export function errorMessage(e: unknown): string {
     return '이 소셜 계정은 이미 다른 계정에 연결돼 있어'
   if (/at least 2 identities|single_identity_not_deletable/i.test(msg))
     return '로그인 수단이 하나뿐이라 연결을 끊을 수 없어'
+  if (/getting user email|email.*external provider/i.test(msg))
+    return '카카오에서 이메일 정보를 받지 못했어. 동의 화면에서 이메일 제공을 허용해줘'
   if (/rate limit/i.test(msg)) return '요청이 너무 많아. 잠깐 뒤에 다시 해줘'
   if (/Failed to fetch|fetch failed|NetworkError|Load failed/i.test(msg)) return '인터넷 연결을 확인해줘'
   if (/abort|timeout|timed out/i.test(msg)) return '서버 응답이 늦어지고 있어. 연결을 확인하고 다시 눌러줘'

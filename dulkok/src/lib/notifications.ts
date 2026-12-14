@@ -3,8 +3,30 @@ import type { Membership } from '../types'
 
 const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY?.trim() || ''
 
+// 기기 알림 켜기/끄기 (기기별). 브라우저 알림 권한은 앱이 되돌릴 수 없어서 따로 기억한다.
+// 값이 없으면(이미 권한을 허용해 둔 기존 사용자 포함) 켜진 것으로 본다
+const DEVICE_NOTIFY_KEY = 'ttogallae.deviceNotify'
+
+export function isDeviceNotifyOn(): boolean {
+  try {
+    return window.localStorage.getItem(DEVICE_NOTIFY_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+
+function setDeviceNotifyOn(on: boolean) {
+  try {
+    window.localStorage.setItem(DEVICE_NOTIFY_KEY, on ? '1' : '0')
+  } catch {
+    /* 저장이 막힌 브라우저면 무시 */
+  }
+}
+
 export interface DeviceNotificationStatus {
   supported: boolean
+  /** 이 기기에서 알림 받기를 켜 뒀는지 (스위치 상태) */
+  enabled: boolean
   permission: NotificationPermission | 'unsupported'
   swReady: boolean
   vapidConfigured: boolean
@@ -45,6 +67,7 @@ export async function getDeviceNotificationStatus(): Promise<DeviceNotificationS
   if (!supported) {
     return {
       supported: false,
+      enabled: false,
       permission: 'unsupported',
       swReady: false,
       vapidConfigured: Boolean(VAPID_PUBLIC_KEY),
@@ -70,6 +93,7 @@ export async function getDeviceNotificationStatus(): Promise<DeviceNotificationS
 
   return {
     supported: true,
+    enabled: Notification.permission === 'granted' && isDeviceNotifyOn(),
     permission: Notification.permission,
     swReady,
     vapidConfigured: Boolean(VAPID_PUBLIC_KEY),
@@ -94,6 +118,7 @@ export async function enableDeviceNotifications(
   if (permission !== 'granted') {
     throw new Error('알림 권한이 꺼져 있어. 브라우저 설정에서 알림을 허용해줘')
   }
+  setDeviceNotifyOn(true)
 
   let pushSubscribed = false
   if (VAPID_PUBLIC_KEY && 'serviceWorker' in navigator && 'PushManager' in window && isSupabaseConfigured && !isDemo) {
@@ -155,7 +180,13 @@ export async function disableDeviceNotifications(userId: string): Promise<void> 
   }
 }
 
-/** 기기 알림 권한이 켜져 있을 때 즉시 OS 알림 표시 */
+/** 스위치로 이 기기 알림 끄기: 알림 받기를 끄고 잠금화면 Push 구독도 해제한다 (권한 자체는 그대로) */
+export async function turnOffDeviceNotifications(userId: string): Promise<void> {
+  setDeviceNotifyOn(false)
+  await disableDeviceNotifications(userId)
+}
+
+/** 기기 알림 권한이 켜져 있고 이 기기에서 알림 받기를 켜 뒀을 때 즉시 OS 알림 표시 */
 export async function showLocalNotification(
   title: string,
   body: string,
@@ -163,6 +194,7 @@ export async function showLocalNotification(
   tag = 'ttogallae-shared-place',
 ) {
   if (typeof window === 'undefined' || !('Notification' in window) || Notification.permission !== 'granted') return
+  if (!isDeviceNotifyOn()) return
   try {
     if ('serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL)

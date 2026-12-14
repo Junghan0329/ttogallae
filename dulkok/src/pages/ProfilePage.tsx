@@ -18,9 +18,9 @@ import { formatDate, formatRating, todayYmd } from '../lib/format'
 import { appUrl } from '../lib/invite'
 import { MAP_APP_IDS, MAP_APPS } from '../lib/mapApps'
 import {
-  disableDeviceNotifications,
   enableDeviceNotifications,
   getDeviceNotificationStatus,
+  turnOffDeviceNotifications,
   type DeviceNotificationStatus,
 } from '../lib/notifications'
 import { qk } from '../lib/queryClient'
@@ -593,6 +593,35 @@ function MapAppSetting() {
   )
 }
 
+/** 켜고 끄는 스위치 (정보 탭 설정 카드들이 같이 쓴다) */
+function ToggleSwitch({
+  on,
+  onChange,
+  label,
+  disabled,
+}: {
+  on: boolean
+  onChange: (next: boolean) => void
+  label: string
+  disabled?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+      className={`squish relative h-8 w-14 shrink-0 rounded-full transition-colors disabled:opacity-50 ${on ? 'bg-primary' : 'bg-line'}`}
+    >
+      <span
+        className={`absolute top-1 left-1 size-6 rounded-full bg-white shadow-sm transition-transform ${on ? 'translate-x-6' : ''}`}
+      />
+    </button>
+  )
+}
+
 /** 공유함 알림 설정 (1순위 앱 내 알림 · 2순위 캘린더 알람 · 3순위 기기/Web Push 알림) */
 function NotificationSetting({ userId }: { userId?: string }) {
   const { membership } = useCurrentPartner()
@@ -600,98 +629,99 @@ function NotificationSetting({ userId }: { userId?: string }) {
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
 
+  // 설정 앱에서 알림을 다시 허용하고 돌아와도 바로 반영되게, 화면에 돌아올 때마다 다시 읽는다
   useEffect(() => {
-    void getDeviceNotificationStatus().then(setStatus)
+    const refresh = () => void getDeviceNotificationStatus().then(setStatus)
+    refresh()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', refresh)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', refresh)
+    }
   }, [])
 
-  const isGranted = status?.permission === 'granted'
-
-  async function handleEnable() {
+  async function turnOn() {
     if (!membership || !userId) return
     setBusy(true)
     setFeedback(null)
     try {
       const res = await enableDeviceNotifications(membership, userId)
       setFeedback(res.message)
-      setStatus(await getDeviceNotificationStatus())
     } catch (e) {
       setFeedback((e as Error).message)
     } finally {
+      setStatus(await getDeviceNotificationStatus())
       setBusy(false)
     }
   }
 
-  async function handleDisable() {
+  async function turnOff() {
     if (!userId) return
     setBusy(true)
     setFeedback(null)
     try {
-      await disableDeviceNotifications(userId)
-      setFeedback('이 기기의 푸시 구독을 껐어 (브라우저 권한 해제는 사이트 설정에서 할 수 있어)')
-      setStatus(await getDeviceNotificationStatus())
+      await turnOffDeviceNotifications(userId)
+      setFeedback('이 기기 알림을 껐어. 앱 안 알림 배너는 그대로 보여')
     } finally {
+      setStatus(await getDeviceNotificationStatus())
       setBusy(false)
     }
   }
 
+  const on = Boolean(status?.enabled)
+  // 로그아웃했다 다시 들어오면 잠금화면 Push 구독이 풀려 있을 수 있어서 다시 연결할 수 있게
+  const pushMissing = on && status?.vapidConfigured && !status.pushSubscribed
+
   return (
     <Card className="p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-1.5 font-serif text-[18px] text-ink">
-          <Bell size={17} className="text-primary" /> 공유 알림 설정
-        </h2>
-        <span className="rounded-full bg-sage-tint px-2.5 py-0.5 text-[11px] font-bold text-sage">앱 내 알림 ON</span>
-      </div>
-      <p className="mt-1 text-xs leading-relaxed text-ink-sub">
-        짝꿍이 지도 앱에서 장소를 공유하면 앱 안에서는 바로 알려줘. 필요하면 기기 알림(3순위)도 켤 수 있어
-      </p>
-
-      <div className="mt-3 space-y-2 rounded-2xl bg-paper p-3 text-xs text-ink-sub">
-        <p>✅ 1순위 · 앱 내 실시간 배너 & 홈 알림 (기본 켜짐)</p>
-        <p>⏰ 2순위 · 공유함 카드에서 원탭 캘린더 알람(.ics) 추가</p>
-        <p>
-          🔔 3순위 · 기기 알림 / 잠금화면 Push:{' '}
-          <strong className="text-ink">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-1.5 font-serif text-[18px] text-ink">
+            <Bell size={17} className="text-primary" /> 이 기기 알림
+          </h2>
+          <p className="mt-0.5 text-xs leading-relaxed text-ink-sub">
             {!status
               ? '확인 중…'
               : !status.supported
-                ? '홈 화면 추가 후 지원'
-                : status.pushSubscribed
-                  ? '잠금화면 Push 켜짐'
-                  : isGranted
-                    ? '기기 알림 켜짐'
-                    : status.permission === 'denied'
-                      ? '브라우저에서 차단됨'
-                      : '꺼짐'}
-          </strong>
-        </p>
+                ? '아이폰은 사파리에서 "홈 화면에 추가"한 앱에서 켤 수 있어'
+                : status.permission === 'denied'
+                  ? '브라우저에서 알림이 차단돼 있어. 설정에서 또갈래 알림을 허용해줘'
+                  : on
+                    ? status.pushSubscribed
+                      ? '켜짐 · 앱을 닫아도 잠금화면으로 알려줘'
+                      : '켜짐 · 앱이 열려 있을 때 기기 알림으로 알려줘'
+                    : '꺼짐 · 짝꿍이 장소를 공유해도 앱 안에서만 알려줘'}
+          </p>
+        </div>
+        <ToggleSwitch
+          on={on}
+          label="이 기기 알림"
+          disabled={busy || !status?.supported || status.permission === 'denied' || !userId}
+          onChange={(next) => void (next ? turnOn() : turnOff())}
+        />
       </div>
+
+      {pushMissing && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void turnOn()}
+          className="squish mt-2.5 min-h-[36px] rounded-full border border-line bg-surface px-3.5 text-xs font-bold text-ink-sub disabled:opacity-50"
+        >
+          🔔 잠금화면 Push 다시 연결
+        </button>
+      )}
 
       {feedback && <p className="mt-2 text-xs font-bold text-primary-dark">{feedback}</p>}
 
-      {status?.supported && (
-        <div className="mt-3 flex gap-2">
-          {!isGranted || (status.vapidConfigured && !status.pushSubscribed) ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleEnable}
-              className="squish flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-primary px-4 text-[13px] font-bold text-white shadow-pop disabled:opacity-50"
-            >
-              <Bell size={14} /> {busy ? '설정 중…' : '이 기기 알림 켜기'}
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleDisable}
-              className="squish flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-4 text-[13px] font-bold text-ink-sub disabled:opacity-50"
-            >
-              {busy ? '해제 중…' : '기기 Push 구독 끄기'}
-            </button>
-          )}
-        </div>
-      )}
+      <div className="mt-3 space-y-1.5 rounded-2xl bg-paper p-3 text-xs text-ink-sub">
+        <p>✅ 앱 안 실시간 배너 & 홈 알림은 항상 켜져 있어</p>
+        <p>⏰ 공유함 카드에서 원탭으로 캘린더 알람(.ics)도 추가할 수 있어</p>
+      </div>
     </Card>
   )
 }
@@ -706,12 +736,14 @@ function LoginLinkSetting({ userId }: { userId?: string }) {
   // 구글·카카오 화면에서 뒤로 돌아오면 "이동 중…" 버튼을 푼다
   const markOAuthStart = useOAuthRelease(() => setBusy((b) => (b?.startsWith('link:') ? null : b)))
 
-  const { data: providers = [] } = useQuery({
+  const providersQuery = useQuery({
     queryKey: ['oauthProviders'],
     queryFn: fetchEnabledOAuthProviders,
     staleTime: 10 * 60_000,
     enabled: !isDemo,
   })
+  const providers = providersQuery.data ?? []
+  const checkingProviders = providersQuery.isPending // 켜진 공급자를 확인하는 동안 '준비 중'으로 깜빡이지 않게
   const identitiesQuery = useQuery({
     queryKey: ['identities', userId],
     queryFn: async (): Promise<UserIdentity[]> => {
@@ -729,8 +761,8 @@ function LoginLinkSetting({ userId }: { userId?: string }) {
   const find = (p: string) => identities.find((i) => i.provider === p)
   const emailIdentity = find('email')
   const canUnlink = identities.length > 1
-  // 서버에서 켠 공급자 + (꺼졌더라도) 이미 연결돼 있는 공급자
-  const shown = (['kakao', 'google'] as const).filter((p) => providers.includes(p) || find(p))
+  // 카카오·구글은 항상 보여 준다. 서버에서 아직 안 켠 공급자는 '준비 중'으로 두고, 켜지면 바로 연결할 수 있다
+  const shown = ['kakao', 'google'] as const
 
   async function link(provider: OAuthProvider) {
     setFeedback(null)
@@ -826,7 +858,13 @@ function LoginLinkSetting({ userId }: { userId?: string }) {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-bold text-ink">{PROVIDER_LABEL[p]}</p>
                   <p className="truncate text-xs text-ink-sub">
-                    {identity ? `${email ? `${email} · ` : ''}연결됨` : '연결 안 됨'}
+                    {identity
+                      ? `${email ? `${email} · ` : ''}연결됨`
+                      : providers.includes(p)
+                        ? '연결 안 됨'
+                        : checkingProviders
+                          ? '확인 중…'
+                          : '준비 중 · 곧 연결할 수 있어'}
                   </p>
                 </div>
                 {identity ? (
@@ -843,16 +881,25 @@ function LoginLinkSetting({ userId }: { userId?: string }) {
                     type="button"
                     disabled={busy !== null || !providers.includes(p)}
                     onClick={() => link(p)}
-                    className={`${smallBtn} bg-primary text-white shadow-pop`}
+                    className={`${smallBtn} ${
+                      providers.includes(p)
+                        ? 'bg-primary text-white shadow-pop'
+                        : 'border border-line bg-paper text-ink-muted'
+                    }`}
                   >
-                    {busy === `link:${p}` ? '이동 중…' : '연결하기'}
+                    {busy === `link:${p}`
+                      ? '이동 중…'
+                      : providers.includes(p)
+                        ? '연결하기'
+                        : checkingProviders
+                          ? '확인 중'
+                          : '준비 중'}
                   </button>
                 )}
               </div>
             )
           })}
 
-          {shown.length === 0 && <p className="px-4 py-3 text-xs text-ink-muted">지금 켜져 있는 소셜 로그인이 없어</p>}
           {!canUnlink && identities.some((i) => i.provider !== 'email') && (
             <p className="px-4 py-2.5 text-[11px] text-ink-muted">로그인 수단이 하나뿐이면 연결을 끊을 수 없어</p>
           )}
@@ -936,18 +983,7 @@ function SecretReviewSetting() {
             내 후기를 남기기 전엔 짝꿍 별점·한 줄을 가려 둬. 서로 영향 안 받고 솔직하게! 이 기기에만 저장돼
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label="시크릿 후기"
-          onClick={() => setSecretReviewEnabled(!on)}
-          className={`squish relative h-8 w-14 shrink-0 rounded-full transition-colors ${on ? 'bg-primary' : 'bg-line'}`}
-        >
-          <span
-            className={`absolute top-1 left-1 size-6 rounded-full bg-white shadow-sm transition-transform ${on ? 'translate-x-6' : ''}`}
-          />
-        </button>
+        <ToggleSwitch on={on} label="시크릿 후기" onChange={setSecretReviewEnabled} />
       </div>
     </Card>
   )

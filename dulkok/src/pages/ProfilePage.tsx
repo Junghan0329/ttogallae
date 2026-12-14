@@ -15,6 +15,7 @@ import { useCurrentPartner } from '../hooks/currentPartner'
 import { CATEGORY_MAP, PARTNER_IDS, PARTNER_THEME } from '../lib/constants'
 import { dayCount, ddayLabel, upcomingAnniversaries } from '../lib/dday'
 import { formatDate, formatRating, todayYmd } from '../lib/format'
+import { startAccountMerge } from '../lib/accountMerge'
 import { appUrl } from '../lib/invite'
 import { MAP_APP_IDS, MAP_APPS } from '../lib/mapApps'
 import {
@@ -58,6 +59,80 @@ function readLinkError(): Notice | null {
   return { kind: 'error', text }
 }
 
+const LINKING_KEY = 'ttogallae.linkingProvider'
+
+function rememberLinkingProvider(provider: OAuthProvider) {
+  try {
+    window.localStorage.setItem(LINKING_KEY, provider)
+  } catch {
+    /* 저장소가 막혀 있으면 기본값(구글)으로 제안한다 */
+  }
+}
+
+/** 연결하려던 소셜 계정이 이미 다른 또갈래 계정에 붙어 있어서 돌아왔으면 그 공급자 (계정 합치기 제안용) */
+function readLinkConflict(): OAuthProvider | null {
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+  const query = new URLSearchParams(window.location.search)
+  if ((hash.get('error_code') ?? query.get('error_code')) !== 'identity_already_exists') return null
+  let stored: string | null = null
+  try {
+    stored = window.localStorage.getItem(LINKING_KEY)
+  } catch {
+    /* 무시 */
+  }
+  return stored === 'kakao' ? 'kakao' : 'google'
+}
+
+/** 계정 합치기 ①: 이미 다른 또갈래 계정에 붙은 소셜 계정을 이 계정으로 합치자고 제안 */
+function AccountMergeOffer({ provider, onClose }: { provider: OAuthProvider; onClose: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const label = PROVIDER_LABEL[provider]
+
+  const start = async () => {
+    const ok = window.confirm(
+      `${label}로 잠깐 로그인해서 그쪽 또갈래 계정을 이 계정으로 합칠게. 그쪽 기록은 이 계정으로 옮겨지고 그 계정은 지워져. 계속할까?`,
+    )
+    if (!ok) return
+    setBusy(true)
+    setError(null)
+    try {
+      await startAccountMerge(provider) // 성공하면 로그인 화면으로 이동한다
+    } catch (e) {
+      setError(errorMessage(e))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card className="space-y-2 p-4">
+      <p className="text-sm font-bold text-ink">이 {label} 계정으로 만든 또갈래 계정이 따로 있어</p>
+      <p className="text-xs leading-relaxed text-ink-sub">
+        예전에 {label}로 로그인하면서 계정이 하나 더 생긴 거야. 그 계정을 이 계정으로 합치면, 그다음부터 {label}로
+        로그인해도 이 계정으로 들어와.
+      </p>
+      {error && <p className="text-xs font-bold text-primary-dark">{error}</p>}
+      <div className="flex gap-2 pt-1">
+        <button
+          type="button"
+          onClick={onClose}
+          className="squish min-h-[40px] flex-1 rounded-full border border-line bg-surface text-xs font-bold text-ink-sub"
+        >
+          나중에
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void start()}
+          className="squish min-h-[40px] flex-1 rounded-full bg-primary text-xs font-bold text-white shadow-pop disabled:opacity-50"
+        >
+          {busy ? '이동 중…' : '이 계정으로 합치기'}
+        </button>
+      </div>
+    </Card>
+  )
+}
+
 export default function ProfilePage() {
   const couple = useCouple()
   const visits = useVisits()
@@ -79,7 +154,9 @@ export default function ProfilePage() {
   const [busyAction, setBusyAction] = useState<string | null>(null)
   // 소셜 계정 연결에 실패하고 돌아오면 Supabase 가 주소 뒤에 #error=… 만 붙여 두고 알려주지 않는다.
   // 처음 그릴 때 읽어서 한국어로 알려 주고, 주소는 바로 깨끗이 정리한다
-  const [notice, setNotice] = useState<Notice | null>(readLinkError)
+  // 이미 다른 계정에 붙은 소셜 계정이면 오류 한 줄 대신 아래 합치기 제안 카드가 설명한다
+  const [notice, setNotice] = useState<Notice | null>(() => (readLinkConflict() ? null : readLinkError()))
+  const [mergeOffer, setMergeOffer] = useState<OAuthProvider | null>(readLinkConflict)
   useEffect(() => {
     if (readLinkError()) window.history.replaceState(window.history.state, '', window.location.pathname)
   }, [])
@@ -213,6 +290,7 @@ export default function ProfilePage() {
             </button>
           </div>
         )}
+        {mergeOffer && <AccountMergeOffer provider={mergeOffer} onClose={() => setMergeOffer(null)} />}
 
         {/* 1. 커플 배너 카드 (CoupleHearts + HeartBurst) */}
         <Card className="relative overflow-hidden bg-gradient-to-br from-primary-tint via-surface to-sage-tint p-5">
@@ -863,6 +941,7 @@ function LoginLinkSetting({ userId }: { userId?: string }) {
     markOAuthStart()
     setBusy(`link:${provider}`)
     try {
+      rememberLinkingProvider(provider) // 이미 다른 계정에 붙어 있어 돌아오면 합치기 제안에 쓴다
       const { error } = await supabase.auth.linkIdentity({
         provider,
         options: { redirectTo: `${appUrl()}profile` },

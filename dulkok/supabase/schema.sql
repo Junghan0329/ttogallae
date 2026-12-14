@@ -488,3 +488,95 @@ begin
     end if;
   end loop;
 end $$;
+
+-- ─────────────────────────────────────────────
+-- 7. 계정 합치기 (2026-12-14)
+--    이메일로 가입한 계정(남길 계정)에 구글을 연결하려는데, 그 구글로 이미 다른 또갈래 계정이 만들어져 있을 때.
+--    ① 남길 계정으로 로그인한 채 start_account_merge() → 15분짜리 일회용 표를 받는다
+--    ② 그 구글로 로그인(= 없어질 계정)해서 finish_account_merge(표) → 없어질 계정의 커플·기록을 남길 계정으로 옮기고 지운다
+--    ③ 앱이 남길 계정으로 돌아와 구글을 연결한다
+--    두 계정 모두에 로그인할 수 있어야만 합쳐진다 (표는 남길 계정만, 실행은 없어질 계정만 할 수 있다)
+-- ─────────────────────────────────────────────
+
+create table if not exists public.account_merges (
+  token uuid primary key default gen_random_uuid(),
+  keeper_id uuid not null references auth.users (id) on delete cascade,
+  expires_at timestamptz not null default now() + interval '15 minutes'
+);
+alter table public.account_merges enable row level security; -- 정책 없음 = 클라이언트 접근 불가
+revoke all on public.account_merges from anon, authenticated;
+
+create or replace function public.start_account_merge()
+returns uuid
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  t uuid;
+begin
+  if auth.uid() is null then raise exception '로그인이 필요해'; end if;
+  delete from public.account_merges m where m.keeper_id = auth.uid() or m.expires_at < now();
+  insert into public.account_merges (keeper_id) values (auth.uid()) returning token into t;
+  return t;
+end $$;
+
+create or replace function public.finish_account_merge(merge_token uuid)
+returns text
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  old_id uuid := auth.uid(); -- 지금 로그인한 계정 = 없어질 계정
+  keeper uuid;
+  keeper_couple uuid;
+  old_couple uuid;
+begin
+  if old_id is null then raise exception '로그인이 필요해'; end if;
+  delete from public.account_merges m where m.token = merge_token and m.expires_at > now()
+  returning m.keeper_id into keeper;
+  if keeper is null then raise exception '합치기 시간이 지났어. 처음부터 다시 해줘'; end if;
+  if keeper = old_id then raise exception '같은 계정이라 합칠 게 없어'; end if;
+
+  select m.couple_id into keeper_couple from public.couple_members m where m.user_id = keeper for update;
+  select m.couple_id into old_couple from public.couple_members m where m.user_id = old_id for update;
+
+  if old_couple is not null and keeper_couple is not null then
+    if old_couple = keeper_couple then
+      raise exception '두 계정이 같은 기록장의 두 사람으로 연결돼 있어서 합치면 한쪽 후기가 사라져. 합칠 수 없어';
+    end if;
+    -- 없어질 계정이 혼자 만들어 둔 빈 기록장(짝꿍·기록·공유 장소 없음)이면 같이 정리한다
+    if exists (select 1 from public.couple_members m where m.couple_id = old_couple and m.user_id <> old_id)
+       or exists (select 1 from public.visits v where v.couple_id = old_couple)
+       or exists (select 1 from public.shared_places s where s.couple_id = old_couple) then
+      raise exception '두 계정 모두 기록장이 있어서 합칠 수 없어. 한쪽 기록장을 먼저 정리해줘';
+    end if;
+    delete from public.couples c where c.id = old_couple;
+    old_couple := null;
+  end if;
+
+  if old_couple is not null then
+    -- 남길 계정은 기록장이 없다 → 없어질 계정의 자리·후기·애칭을 그대로 넘긴다 (기록은 자리 기준이라 그대로 이어진다)
+    update public.couple_members m set user_id = keeper where m.user_id = old_id;
+    update public.reviews r set author_id = keeper where r.author_id = old_id;
+    insert into public.profiles (id, name, avatar_emoji)
+    select keeper, p.name, p.avatar_emoji from public.profiles p where p.id = old_id
+    on conflict (id) do update set name = excluded.name, avatar_emoji = excluded.avatar_emoji;
+    update public.push_subscriptions s set user_id = keeper where s.user_id = old_id;
+  end if;
+  update public.visits v set created_by = keeper where v.created_by = old_id;
+  update public.shared_places s set created_by = keeper where s.created_by = old_id;
+  update public.couples c set created_by = keeper where c.created_by = old_id;
+  -- 사진 파일 주인 표시도 넘긴다 (권한은 기록장 폴더 기준이라 표시용). 저장소 버전에 따라 칸이 달라도 합치기는 계속한다
+  begin
+    update storage.objects o set owner = keeper, owner_id = keeper::text
+    where o.owner = old_id or o.owner_id = old_id::text;
+  exception when others then
+    null;
+  end;
+
+  delete from auth.users u where u.id = old_id; -- 소셜 연결·세션도 같이 지워져서 이제 남길 계정에 연결할 수 있다
+  return case when old_couple is not null then 'moved_couple' else 'merged' end;
+end $$;
+
+revoke all on function public.start_account_merge() from public, anon;
+revoke all on function public.finish_account_merge(uuid) from public, anon;
+grant execute on function public.start_account_merge() to authenticated;
+grant execute on function public.finish_account_merge(uuid) to authenticated;

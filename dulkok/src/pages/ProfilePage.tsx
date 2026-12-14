@@ -3,12 +3,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { Bell, CalendarHeart, Check, Download, KeyRound, Link2, LogOut, Pencil, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { Card, CoupleHearts, HeartBurst, PartnerAvatar, PrimaryButton, TopBar } from '../components/ui'
 import { signOut } from '../hooks/auth'
 import { useOAuthRelease } from '../hooks/useOAuthRelease'
 import { errorMessage, fetchEnabledOAuthProviders, isDemo, supabase, type OAuthProvider } from '../lib/supabase'
 import { setPreferredMapApp, usePreferredMapApp } from '../hooks/mapApp'
 import { useCouple, useMe, useVisits } from '../hooks/data'
+import { setSecretReviewEnabled, useSecretReviewEnabled, useVisitMasker } from '../hooks/secretReview'
 import { useCurrentPartner } from '../hooks/currentPartner'
 import { AVATAR_EMOJIS, CATEGORY_MAP, PARTNER_IDS, PARTNER_THEME } from '../lib/constants'
 import { dayCount, upcomingAnniversaries } from '../lib/dday'
@@ -23,7 +25,7 @@ import {
 } from '../lib/notifications'
 import { qk } from '../lib/queryClient'
 import { copyText } from '../lib/share'
-import { computeCoupleStats } from '../lib/stats'
+import { computeCoupleStats, computeTasteSync, TASTE_SYNC_MIN } from '../lib/stats'
 import { backupRepository } from '../repositories/backupRepository'
 import { coupleRepository, profileRepository } from '../repositories/coupleRepository'
 import type { CoupleProfile, PartnerId } from '../types'
@@ -59,6 +61,7 @@ function readLinkError(): Notice | null {
 export default function ProfilePage() {
   const couple = useCouple()
   const visits = useVisits()
+  const mask = useVisitMasker() // 시크릿 후기로 가린 짝꿍 후기는 성향 리포트에도 넣지 않는다
   const me = useMe()
   const { me: mySlot } = useCurrentPartner()
   const qc = useQueryClient()
@@ -176,7 +179,11 @@ export default function ProfilePage() {
 
   const days = dayCount(couple.anniversaryDate)
   const anniversaries = upcomingAnniversaries(couple.anniversaryDate, 3)
-  const stats = computeCoupleStats(visits, photoCount)
+  const maskedVisits = visits.map(mask)
+  const stats = computeCoupleStats(maskedVisits, photoCount)
+  const sealedCount = (pid: PartnerId) => maskedVisits.filter((v) => v.sealedPartner === pid).length
+  // 싱크로율은 둘 다 쓴 곳만 비교하므로 원본을 써도 가린 후기가 새지 않는다
+  const taste = computeTasteSync(visits)
   const partnerA = couple.partners.partner_a
   const partnerB = couple.partners.partner_b
 
@@ -435,7 +442,12 @@ export default function ProfilePage() {
               const pStats = stats.partners[pid]
               const theme = PARTNER_THEME[pid]
               const pct = pStats.avgRating !== null ? Math.min(100, (pStats.avgRating / 5) * 100) : 0
-              const persona = pStats.avgRating === null ? '아직 첫 후기를 기다리는 중 💌' : pStats.personaLabel
+              const persona =
+                pStats.avgRating !== null
+                  ? pStats.personaLabel
+                  : sealedCount(pid) > 0
+                    ? '내 후기 남기면 공개 🔒'
+                    : '아직 첫 후기를 기다리는 중 💌'
 
               return (
                 <div key={pid} className="space-y-1.5">
@@ -462,7 +474,10 @@ export default function ProfilePage() {
                   </div>
 
                   <div className="flex items-center justify-between text-xs text-ink-sub tabular">
-                    <span>남긴 후기 {pStats.reviewCount}개</span>
+                    <span>
+                      남긴 후기 {pStats.reviewCount}개
+                      {sealedCount(pid) > 0 && <span className="text-ink-muted"> (봉인 {sealedCount(pid)}개 🔒)</span>}
+                    </span>
                     <span>
                       <span aria-hidden>💗</span> 또 갈래 비율{' '}
                       <strong className="text-ink">
@@ -474,7 +489,11 @@ export default function ProfilePage() {
               )
             })}
           </div>
+
+          <TasteSyncSection taste={taste} />
         </Card>
+
+        <SecretReviewSetting />
 
         <MapAppSetting />
 
@@ -850,6 +869,86 @@ function LoginLinkSetting({ userId }: { userId?: string }) {
           {feedback.text}
         </p>
       )}
+    </Card>
+  )
+}
+
+/** 입맛 싱크로율: 둘 다 후기를 남긴 곳의 별점·또 갈래 의사가 얼마나 비슷한지 */
+function TasteSyncSection({ taste }: { taste: ReturnType<typeof computeTasteSync> }) {
+  if (taste.percent === null) {
+    return (
+      <div className="mt-4 rounded-2xl border border-dashed border-primary-soft bg-primary-tint/30 px-3.5 py-3 text-xs text-ink-sub">
+        <p className="font-bold text-ink">💞 입맛 싱크로율</p>
+        <p className="mt-0.5">
+          둘 다 후기를 남긴 곳이 {TASTE_SYNC_MIN}곳 이상 모이면 열려! (지금 {taste.pairedCount}/{TASTE_SYNC_MIN}곳)
+        </p>
+      </div>
+    )
+  }
+  const placeRow = (label: string, place: NonNullable<typeof taste.mostAligned>) => (
+    <Link
+      to={`/places/${place.visit.id}`}
+      className="squish flex min-h-[40px] items-center justify-between gap-2 rounded-2xl bg-surface/80 px-3 py-2"
+    >
+      <span className="shrink-0 text-[11px] font-bold text-ink-sub">{label}</span>
+      <span className="min-w-0 truncate text-[13px] font-bold text-ink">{place.visit.placeName}</span>
+    </Link>
+  )
+  return (
+    <div className="mt-4 space-y-2 rounded-2xl bg-gradient-to-br from-primary-tint/70 to-lilac-tint/70 p-3.5">
+      <div className="flex items-end justify-between gap-2">
+        <div>
+          <p className="text-[11px] font-bold text-primary-dark">💞 입맛 싱크로율</p>
+          <p className="font-serif text-[15px] text-ink">{taste.tier}</p>
+        </div>
+        <p className="font-serif text-[34px] leading-none text-primary tabular">{taste.percent}%</p>
+      </div>
+      <div className="h-2.5 overflow-hidden rounded-full bg-surface ring-1 ring-line">
+        <div
+          className="h-full rounded-full bg-gradient-to-r from-primary-soft to-primary transition-all duration-700"
+          style={{ width: `${taste.percent}%` }}
+        />
+      </div>
+      <p className="text-[11px] text-ink-muted">
+        둘 다 후기를 남긴 {taste.pairedCount}곳의 별점 · 또 갈래 의사를 비교했어
+      </p>
+      {taste.mostAligned && placeRow('💘 제일 잘 맞은 곳', taste.mostAligned)}
+      {taste.mostDivergent ? (
+        placeRow('🔥 의견이 갈린 곳', taste.mostDivergent)
+      ) : (
+        <p className="rounded-2xl bg-surface/80 px-3 py-2 text-[12px] font-bold text-ink-sub">
+          아직 의견이 갈린 곳이 없어! 완전 소울메이트 💞
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** 시크릿 후기 켜기/끄기 (기기별) */
+function SecretReviewSetting() {
+  const on = useSecretReviewEnabled()
+  return (
+    <Card className="p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-serif text-[18px] text-ink">시크릿 후기 🙈</h2>
+          <p className="mt-0.5 text-xs leading-relaxed text-ink-sub">
+            내 후기를 남기기 전엔 짝꿍 별점·한 줄을 가려 둬. 서로 영향 안 받고 솔직하게! 이 기기에만 저장돼
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label="시크릿 후기"
+          onClick={() => setSecretReviewEnabled(!on)}
+          className={`squish relative h-8 w-14 shrink-0 rounded-full transition-colors ${on ? 'bg-primary' : 'bg-line'}`}
+        >
+          <span
+            className={`absolute top-1 left-1 size-6 rounded-full bg-white shadow-sm transition-transform ${on ? 'translate-x-6' : ''}`}
+          />
+        </button>
+      </div>
     </Card>
   )
 }

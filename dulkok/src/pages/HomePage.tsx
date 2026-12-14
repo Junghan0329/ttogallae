@@ -6,7 +6,8 @@ import { Link } from 'react-router'
 import { PartnerSwitcher } from '../components/PartnerSwitcher'
 import { Chip, CoupleHearts, EmptyState, primaryLinkClass } from '../components/ui'
 import { VisitCard } from '../components/VisitCard'
-import { useCouple, useUnreadSharedPlaces, useVisits } from '../hooks/data'
+import { useCouple, useSharedPlaces, useUnreadSharedPlaces, useVisits } from '../hooks/data'
+import { useVisitMasker } from '../hooks/secretReview'
 import { CATEGORIES } from '../lib/constants'
 import { dayCount, upcomingAnniversaries } from '../lib/dday'
 import { describeLink } from '../lib/links'
@@ -42,12 +43,41 @@ function CoupleCard({ a, b, anniversaryDate }: { a: Partner; b: Partner; anniver
   )
 }
 
+/** 룰렛 진입 카드: 가고 싶은 곳 + 둘 다 또갈래 후보가 있을 때만 보인다 */
+function RouletteEntry() {
+  const shared = useSharedPlaces()
+  const visits = useVisits()
+  const count =
+    (shared?.filter((s) => s.status === 'saved').length ?? 0) + (visits?.filter(bothWantRevisit).length ?? 0)
+  if (count === 0) return null
+  return (
+    <Link
+      to="/roulette"
+      className="squish mx-4 mt-3 flex min-h-[48px] items-center gap-2 rounded-3xl border border-line bg-surface px-4 py-2.5 shadow-card"
+    >
+      <span aria-hidden className="text-xl">
+        🎲
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-bold text-ink">오늘 어디 가지?</span>
+        <span className="block text-xs text-ink-sub">후보 {count}곳 중에서 룰렛 돌리기</span>
+      </span>
+      <span aria-hidden className="text-ink-muted">
+        →
+      </span>
+    </Link>
+  )
+}
+
 type Filter = 'all' | 'both-yes' | PlaceCategory
 type Sort = 'recent' | 'rating'
 
 export default function HomePage() {
   const couple = useCouple()
-  const visits = useVisits()
+  const rawVisits = useVisits()
+  // 시크릿 후기로 가린 짝꿍 후기는 검색·별점순 정렬·전체 평균에도 들어가지 않게 가린 사본을 쓴다
+  const mask = useVisitMasker()
+  const visits = useMemo(() => rawVisits?.map(mask), [rawVisits, mask])
   const unreadShared = useUnreadSharedPlaces()
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
@@ -124,6 +154,8 @@ export default function HomePage() {
       <CoupleCard a={a} b={b} anniversaryDate={couple.anniversaryDate} />
 
       <InviteBanner />
+
+      <RouletteEntry />
 
       {/* 짝꿍이 보낸 미확인 공유 장소 알림 배너 (1순위 앱 내 알림) */}
       {unreadShared.length > 0 && (() => {

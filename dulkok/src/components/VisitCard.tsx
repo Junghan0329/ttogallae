@@ -1,5 +1,6 @@
 import { Images } from 'lucide-react'
 import { Link } from 'react-router'
+import { useVisitMasker } from '../hooks/secretReview'
 import { anniversaryLabel, dayCount } from '../lib/dday'
 import { CATEGORY_MAP, PARTNER_IDS } from '../lib/constants'
 import { formatDate } from '../lib/format'
@@ -11,7 +12,7 @@ import { MatchBadge, PartnerAvatar } from './ui'
 
 /** 홈·모아보기·캘린더에서 쓰는 폴라로이드형 기록 카드. compact면 사진을 작게 옆에 둔다. */
 export function VisitCard({
-  visit,
+  visit: rawVisit,
   couple,
   compact,
 }: {
@@ -19,6 +20,9 @@ export function VisitCard({
   couple: CoupleProfile
   compact?: boolean
 }) {
+  // 시크릿 후기: 내가 아직 안 썼으면 짝꿍 별점·한 줄은 가린다
+  const visit = useVisitMasker()(rawVisit)
+  const sealed = visit.sealedPartner
   const cat = CATEGORY_MAP[visit.category]
   const days = dayCount(couple.anniversaryDate, visit.visitDate)
   const anniv = anniversaryLabel(couple.anniversaryDate, visit.visitDate)
@@ -43,7 +47,13 @@ export function VisitCard({
               return (
                 <span key={pid} className="flex items-center gap-1 text-xs">
                   <span>{couple.partners[pid].avatarEmoji}</span>
-                  {r ? <b className="tabular">{r.rating.toFixed(1)}</b> : <span className="text-ink-muted">-</span>}
+                  {r ? (
+                    <b className="tabular">{r.rating.toFixed(1)}</b>
+                  ) : pid === sealed ? (
+                    <span title="내 후기를 남기면 열려">🙈</span>
+                  ) : (
+                    <span className="text-ink-muted">-</span>
+                  )}
                 </span>
               )
             })}
@@ -117,7 +127,9 @@ export function VisitCard({
                 className="flex items-center gap-2 rounded-full border border-dashed border-primary-soft bg-primary-tint/40 px-2.5 py-1.5 text-[13px] text-ink-sub"
               >
                 <span className="animate-wiggle">{partner.avatarEmoji}</span>
-                {partner.name}의 후기를 기다리는 중… 💌
+                {pid === sealed
+                  ? `🔒 ${partner.name}의 후기 봉인 중 · 내 후기 남기면 공개!`
+                  : `${partner.name}의 후기를 기다리는 중… 💌`}
               </div>
             )
           })}

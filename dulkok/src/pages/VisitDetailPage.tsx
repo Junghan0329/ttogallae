@@ -1,5 +1,5 @@
 import { PencilLine, Share2, Trash2, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { PhotoImg } from '../components/PhotoImg'
 import { MiniMap } from '../components/MiniMap'
@@ -25,20 +25,40 @@ import {
 } from '../components/ui'
 import { useCouple, useVisit } from '../hooks/data'
 import { useCurrentPartner } from '../hooks/currentPartner'
+import { useVisitMasker } from '../hooks/secretReview'
 import { CATEGORY_MAP, PARTNER_IDS, PARTNER_THEME } from '../lib/constants'
 import { anniversaryLabel, dayCount } from '../lib/dday'
 import { formatDate } from '../lib/format'
-import { averageRating } from '../lib/match'
+import { averageRating, type MaskedVisit } from '../lib/match'
 import { visitRepository } from '../repositories/visitRepository'
-import type { CoupleProfile, PartnerId, PlaceVisit } from '../types'
+import type { CoupleProfile, PartnerId } from '../types'
 
 export default function VisitDetailPage() {
   const { id } = useParams()
   const couple = useCouple()
-  const visit = useVisit(id)
+  const rawVisit = useVisit(id)
   const navigate = useNavigate()
-  const { membership } = useCurrentPartner()
+  const { me, membership } = useCurrentPartner()
   const [sharing, setSharing] = useState(false)
+  // 시크릿 후기: 내가 쓰기 전엔 짝꿍 후기를 봉인. [미리 볼래]는 이 기록을 보는 동안만 연다
+  const mask = useVisitMasker()
+  const [peekedId, setPeekedId] = useState<string | null>(null)
+  const sealedVisit = rawVisit ? mask(rawVisit) : rawVisit
+  const sealedPartner = sealedVisit?.sealedPartner
+  const visit: MaskedVisit | null | undefined = rawVisit && peekedId === rawVisit.id ? rawVisit : sealedVisit
+  // 내 후기를 저장해서 봉인이 풀리는 순간 하트 뿅 (미리 보기로 연 경우는 빼고)
+  const [revealBurst, setRevealBurst] = useState(0)
+  const prevSealed = useRef<{ id?: string; sealed: boolean }>({ sealed: false })
+  // 짝꿍이 후기를 지우거나 다른 탭에서 시크릿을 꺼서 풀린 경우는 축하하지 않는다 (둘 다 채워졌을 때만)
+  const bothReviewed = Boolean(rawVisit?.reviews.partner_a && rawVisit?.reviews.partner_b)
+  useEffect(() => {
+    const now = { id: rawVisit?.id, sealed: Boolean(sealedPartner) }
+    const prev = prevSealed.current
+    if (prev.id === now.id && prev.sealed && !now.sealed && bothReviewed && peekedId !== now.id) {
+      setRevealBurst((n) => n + 1)
+    }
+    prevSealed.current = now
+  }, [rawVisit?.id, sealedPartner, bothReviewed, peekedId])
 
   if (!couple || visit === undefined) return null
   if (visit === null)
@@ -144,11 +164,18 @@ export default function VisitDetailPage() {
 
         <PlaceInfoCard visit={visit} />
 
-        <SummaryBanner visit={visit} couple={couple} />
+        <SummaryBanner visit={visit} couple={couple} reveal={revealBurst} />
 
         <h3 className="flex items-center gap-1.5 px-1 pt-2 font-serif text-[19px] text-ink"><span className="animate-heartbeat">💗</span> 두 사람의 한 줄</h3>
         {PARTNER_IDS.map((pid) => (
-          <ReviewSlot key={pid} pid={pid} visit={visit} couple={couple} />
+          <ReviewSlot
+            key={pid}
+            pid={pid}
+            visit={visit}
+            couple={couple}
+            onPeek={() => setPeekedId(visit.id)}
+            reveal={pid !== me ? revealBurst : 0}
+          />
         ))}
       </div>
       {sharing && <ShareSheet visit={visit} couple={couple} onClose={() => setSharing(false)} />}
@@ -156,12 +183,15 @@ export default function VisitDetailPage() {
   )
 }
 
-function SummaryBanner({ visit, couple }: { visit: PlaceVisit; couple: CoupleProfile }) {
+function SummaryBanner({ visit, couple, reveal }: { visit: MaskedVisit; couple: CoupleProfile; reveal: number }) {
   const avg = averageRating(visit)
   const a = visit.reviews.partner_a
   const b = visit.reviews.partner_b
   let consensus: string
-  if (!a || !b) {
+  if (visit.sealedPartner) {
+    const p = couple.partners[visit.sealedPartner]
+    consensus = `🔒 ${p.name}는 벌써 남겼어! 내 한 줄을 쓰면 열려`
+  } else if (!a || !b) {
     const missing = !a ? couple.partners.partner_a : couple.partners.partner_b
     consensus = !a && !b ? '아직 아무도 후기를 안 남겼어' : `${missing.avatarEmoji} ${missing.name}의 한 줄을 기다리는 중`
   } else if (a.revisitIntent === 'yes' && b.revisitIntent === 'yes') consensus = '둘 다 또 가고 싶은 곳! 💞'
@@ -173,24 +203,37 @@ function SummaryBanner({ visit, couple }: { visit: PlaceVisit; couple: CouplePro
   const bothLove = a?.revisitIntent === 'yes' && b?.revisitIntent === 'yes'
   return (
     <div className="relative flex items-center gap-4 rounded-3xl bg-gradient-to-br from-amber-tint to-primary-tint p-4">
-      <HeartBurst trigger={bothLove ? 1 : 0} />
+      <HeartBurst trigger={reveal || (bothLove ? 1 : 0)} />
       <div className="text-center">
         <p className="text-[11px] font-bold text-amber-dark">커플 평점</p>
         <p className="font-serif text-[28px] leading-tight text-ink tabular">
-          {avg !== null ? `★ ${avg.toFixed(2).replace(/0$/, '')}` : '-'}
+          {visit.sealedPartner ? '🔒' : avg !== null ? `★ ${avg.toFixed(2).replace(/0$/, '')}` : '-'}
         </p>
       </div>
       <div className="min-w-0 flex-1 border-l border-amber/40 pl-4">
         <p className="text-sm font-bold">{consensus}</p>
         <div className="mt-1.5">
-          <MatchBadge visit={visit} animate />
+          <MatchBadge key={reveal} visit={visit} animate />
         </div>
       </div>
     </div>
   )
 }
 
-function ReviewSlot({ pid, visit, couple }: { pid: PartnerId; visit: PlaceVisit; couple: CoupleProfile }) {
+function ReviewSlot({
+  pid,
+  visit,
+  couple,
+  onPeek,
+  reveal,
+}: {
+  pid: PartnerId
+  visit: MaskedVisit
+  couple: CoupleProfile
+  onPeek: () => void
+  /** 봉인이 막 풀린 짝꿍 칸이면 0보다 큰 값 (하트 뿅 + 팝인) */
+  reveal: number
+}) {
   const { me, membership } = useCurrentPartner()
   const mine = me === pid // 각자 계정이라 내 자리 후기만 쓰고 고칠 수 있다
   const partner = couple.partners[pid]
@@ -246,6 +289,24 @@ function ReviewSlot({ pid, visit, couple }: { pid: PartnerId; visit: PlaceVisit;
     )
   }
 
+  // 시크릿 후기: 짝꿍은 썼지만 내가 아직 안 써서 봉인된 칸
+  if (!review && visit.sealedPartner === pid) {
+    return (
+      <div className="rounded-3xl border-2 border-dashed border-lilac/50 bg-lilac-tint/50 p-5 text-center">
+        <p className="inline-block text-3xl animate-wiggle">🙈</p>
+        <p className="mt-1 text-sm font-bold text-ink">{partner.name}의 후기가 봉인돼 있어 🔒</p>
+        <p className="mt-0.5 text-xs text-ink-sub">내 한 줄을 남기면 짝꿍 별점이랑 한 줄이 열려</p>
+        <button
+          type="button"
+          onClick={onPeek}
+          className="squish mt-3 min-h-[40px] rounded-full border border-line bg-surface px-4 text-[13px] font-bold text-ink-sub"
+        >
+          👀 그냥 미리 볼래
+        </button>
+      </div>
+    )
+  }
+
   if (!review) {
     return (
       <div className="rounded-3xl border-2 border-dashed border-primary-soft bg-primary-tint/30 p-5 text-center">
@@ -273,8 +334,8 @@ function ReviewSlot({ pid, visit, couple }: { pid: PartnerId; visit: PlaceVisit;
   }
 
   return (
-    <div className={`relative rounded-3xl ${theme.tint} p-4`}>
-      <HeartBurst trigger={burst} />
+    <div key={reveal} className={`relative rounded-3xl ${theme.tint} p-4 ${reveal ? 'animate-pop-in' : ''}`}>
+      <HeartBurst trigger={burst || reveal} />
       <div className="flex items-center gap-2">
         <PartnerAvatar partner={partner} size={32} />
         <p className={`flex-1 font-serif text-[17px] ${theme.text}`}>

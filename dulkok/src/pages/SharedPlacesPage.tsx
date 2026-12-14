@@ -144,6 +144,15 @@ export default function SharedPlacesPage() {
           </div>
         )}
 
+        {tab === 'saved' && savedItems.length > 1 && (
+          <Link
+            to="/roulette?from=shared"
+            className="squish flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-primary-soft bg-primary-tint/60 text-[13px] font-bold text-primary-dark"
+          >
+            🎲 고민되면 여기서 골라줘
+          </Link>
+        )}
+
         {list.length === 0 ? (
           <EmptyState
             emoji={tab === 'saved' ? '💌' : '📸'}

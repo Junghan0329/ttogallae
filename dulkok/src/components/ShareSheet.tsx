@@ -1,12 +1,13 @@
 import { Copy, Share2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { usePreferredMapApp } from '../hooks/mapApp'
+import { useVisitMasker } from '../hooks/secretReview'
 import { buildShareText, canNativeShare, copyText, nativeShare } from '../lib/share'
 import type { CoupleProfile, PlaceVisit } from '../types'
 
 /** 장소 정보 공유 시트: 미리보기 확인 후 공유 시트(카톡 등) 또는 복사 */
 export function ShareSheet({
-  visit,
+  visit: rawVisit,
   couple,
   onClose,
 }: {
@@ -14,6 +15,8 @@ export function ShareSheet({
   couple: CoupleProfile
   onClose: () => void
 }) {
+  // 시크릿 후기로 가린 짝꿍 후기는 공유 글에도 넣지 않는다
+  const visit = useVisitMasker()(rawVisit)
   const hasReview = Object.values(visit.reviews).some(Boolean)
   const [withReviews, setWithReviews] = useState(false)
   const [status, setStatus] = useState<string | null>(null)

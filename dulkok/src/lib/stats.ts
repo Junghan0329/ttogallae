@@ -1,6 +1,6 @@
 import { PARTNER_IDS } from './constants'
 import { bothWantRevisit } from './match'
-import type { PartnerId, PlaceCategory, PlaceVisit } from '../types'
+import type { PartnerId, PartnerReview, PlaceCategory, PlaceVisit, RevisitIntent } from '../types'
 
 export interface PartnerStats {
   partnerId: PartnerId
@@ -98,4 +98,69 @@ export function groupVisitsByRegion(visits: PlaceVisit[]): RegionGroup[] {
   return Array.from(map.entries())
     .map(([region, list]) => ({ region, visits: list }))
     .sort((a, b) => b.visits.length - a.visits.length || a.region.localeCompare(b.region, 'ko'))
+}
+
+// ── 입맛 싱크로율: 둘 다 후기를 남긴 곳만 비교한다 (한 명만 쓴 후기는 들어가지 않아 시크릿 후기도 새지 않는다)
+
+/** 싱크로율을 보여 주는 최소 장소 수 */
+export const TASTE_SYNC_MIN = 3
+
+const REVISIT_RANK: Record<RevisitIntent, number> = { yes: 2, maybe: 1, no: 0 }
+
+export interface TasteSyncPlace {
+  visit: PlaceVisit
+  score: number // 0 ~ 1
+}
+
+export interface TasteSyncStats {
+  pairedCount: number
+  /** 0 ~ 100. pairedCount < TASTE_SYNC_MIN 이면 null */
+  percent: number | null
+  tier: string | null
+  mostAligned: TasteSyncPlace | null
+  /** 가장 의견이 갈린 곳. 모든 곳이 거의 똑같으면(최저 0.95 이상) null */
+  mostDivergent: TasteSyncPlace | null
+}
+
+/** 한 장소에서 두 사람이 얼마나 비슷했는지: 별점 차 65% + 재방문 의사 차 35% */
+export function pairScore(a: PartnerReview, b: PartnerReview): number {
+  const ratingSim = 1 - Math.min(4.5, Math.abs(a.rating - b.rating)) / 4.5
+  const revisitSim = 1 - Math.abs(REVISIT_RANK[a.revisitIntent] - REVISIT_RANK[b.revisitIntent]) / 2
+  return 0.65 * ratingSim + 0.35 * revisitSim
+}
+
+export function tasteSyncTier(percent: number): string {
+  if (percent >= 85) return '영혼의 단짝 입맛 💞'
+  if (percent >= 70) return '꽤 잘 맞는 찰떡 커플 🍓'
+  if (percent >= 55) return '서로 다른 매력 발견 중 👀'
+  return '반대라서 더 재밌는 조합 🎢'
+}
+
+export function computeTasteSync(visits: PlaceVisit[]): TasteSyncStats {
+  const scored: (TasteSyncPlace & { avg: number; diff: number })[] = []
+  for (const visit of visits) {
+    const a = visit.reviews.partner_a
+    const b = visit.reviews.partner_b
+    if (!a || !b) continue
+    scored.push({ visit, score: pairScore(a, b), avg: (a.rating + b.rating) / 2, diff: Math.abs(a.rating - b.rating) })
+  }
+  const pairedCount = scored.length
+  if (pairedCount < TASTE_SYNC_MIN) {
+    return { pairedCount, percent: null, tier: null, mostAligned: null, mostDivergent: null }
+  }
+  const percent = Math.round((scored.reduce((s, x) => s + x.score, 0) / pairedCount) * 100)
+  const newer = (x: PlaceVisit, y: PlaceVisit) => y.visitDate.localeCompare(x.visitDate)
+  const aligned = [...scored].sort((x, y) => y.score - x.score || y.avg - x.avg || newer(x.visit, y.visit))[0]
+  const divergent = [...scored].sort((x, y) => x.score - y.score || y.diff - x.diff || newer(x.visit, y.visit))[0]
+  return {
+    pairedCount,
+    percent,
+    tier: tasteSyncTier(percent),
+    mostAligned: { visit: aligned.visit, score: aligned.score },
+    // 거의 똑같거나(0.95 이상) 점수가 전부 같아 제일 잘 맞은 곳과 같은 장소가 뽑히면 표시하지 않는다
+    mostDivergent:
+      divergent.score >= 0.95 || divergent.visit.id === aligned.visit.id
+        ? null
+        : { visit: divergent.visit, score: divergent.score },
+  }
 }

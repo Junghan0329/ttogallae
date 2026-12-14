@@ -1,4 +1,5 @@
 import type { PartnerId, PlaceVisit } from '../types'
+import { otherPartner } from './constants'
 
 export interface MatchBadgeInfo {
   emoji: string
@@ -38,4 +39,23 @@ export function anyWantRevisit(visit: PlaceVisit): boolean {
 /** 리뷰를 아직 안 쓴 파트너 (둘 다 썼으면 null, 둘 다 안 썼으면 둘 다) */
 export function pendingPartners(visit: PlaceVisit): PartnerId[] {
   return (['partner_a', 'partner_b'] as PartnerId[]).filter((p) => !visit.reviews[p])
+}
+
+// ── 시크릿 후기: 내가 아직 안 썼으면 짝꿍 후기를 가린다. 짝꿍 후기가 새는 곳이 없게 화면·검색·통계·공유는 모두 maskVisit 결과를 쓴다
+
+/** 화면 표시용 기록. sealedPartner 가 있으면 그 사람 후기가 가려진 상태 */
+export type MaskedVisit = PlaceVisit & { sealedPartner?: PartnerId }
+
+/** 짝꿍은 썼고 나는 아직 안 써서 짝꿍 후기를 가려야 하는지 */
+export function isPartnerReviewHidden(visit: PlaceVisit, me: PartnerId, secretOn: boolean): boolean {
+  return secretOn && !visit.reviews[me] && Boolean(visit.reviews[otherPartner(me)])
+}
+
+/** 가릴 게 있으면 짝꿍 후기를 뺀 사본을, 없으면 원본을 그대로 준다 (이미 가린 사본을 다시 넣어도 그대로) */
+export function maskVisit(visit: PlaceVisit, me: PartnerId, secretOn: boolean): MaskedVisit {
+  if (!isPartnerReviewHidden(visit, me, secretOn)) return visit
+  const other = otherPartner(me)
+  const reviews = { ...visit.reviews }
+  delete reviews[other]
+  return { ...visit, reviews, sealedPartner: other }
 }

@@ -5,6 +5,7 @@ import { Chip, EmptyState, primaryLinkClass, TopBar } from '../components/ui'
 import { VisitCard } from '../components/VisitCard'
 import { useCurrentPartner } from '../hooks/currentPartner'
 import { useCouple, useVisits } from '../hooks/data'
+import { useVisitMasker } from '../hooks/secretReview'
 import { PARTNER_IDS, PARTNER_THEME } from '../lib/constants'
 import { anyWantRevisit, averageRating, bothWantRevisit, pendingPartners } from '../lib/match'
 import { groupVisitsByRegion } from '../lib/stats'
@@ -60,9 +61,11 @@ export default function CollectionsPage() {
         .sort((a, b) => (averageRating(b) ?? 0) - (averageRating(a) ?? 0)),
     [visits],
   )
+  // 시크릿 후기: 내가 아직 안 쓴 곳의 짝꿍 '또 갈래'가 여기서 먼저 드러나지 않게 가린 사본으로 고른다
+  const mask = useVisitMasker()
   const oneRevisit = useMemo(
-    () => (visits ?? []).filter((v) => anyWantRevisit(v) && !bothWantRevisit(v)),
-    [visits],
+    () => (visits ?? []).map(mask).filter((v) => anyWantRevisit(v) && !bothWantRevisit(v)),
+    [visits, mask],
   )
 
   const pendingList = useMemo(() => {
@@ -176,6 +179,14 @@ export default function CollectionsPage() {
               />
             ) : (
               <>
+                {bothRevisit.length > 0 && (
+                  <Link
+                    to="/roulette?from=revisit"
+                    className="squish -mb-2 flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-primary-soft bg-primary-tint/60 text-[13px] font-bold text-primary-dark"
+                  >
+                    🎲 둘 다 또갈래 중에서 랜덤 뽑기
+                  </Link>
+                )}
                 {bothRevisit.length > 0 && (
                   <section className="space-y-4">
                     <div className="flex items-center justify-between">

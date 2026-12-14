@@ -5,6 +5,14 @@
 
 const KEY = 'ttogallae.authLinkError'
 
+// 이 탭이 비밀번호 재설정 링크(#access_token=…&type=recovery)로 열렸는지.
+// Supabase 가 주소를 읽고 지우기 전에 남겨 두려고, 이 파일은 lib/supabase.ts 가 클라이언트를 만들기 전에 불러온다
+const RECOVERY_ARRIVAL = typeof window !== 'undefined' && /(?:^#|&)type=recovery(?:&|$)/.test(window.location.hash)
+
+export function arrivedViaRecoveryLink(): boolean {
+  return RECOVERY_ARRIVAL
+}
+
 export type AuthLinkError = 'expired' | 'denied'
 
 export function captureAuthLinkError(): void {
@@ -47,4 +55,14 @@ export function takeAuthLinkError(): AuthLinkError | null {
 /** 안내를 닫거나 처리했으면 다시 뜨지 않게 */
 export function clearAuthLinkError(): void {
   taken = null
+}
+
+/** 로그인된 상태면 만료 링크 안내는 필요 없다 (나중에 로그아웃했을 때 엉뚱하게 뜨지 않게 지운다) */
+export function discardAuthLinkError(): void {
+  taken = null
+  try {
+    window.sessionStorage.removeItem(KEY)
+  } catch {
+    /* 무시 */
+  }
 }

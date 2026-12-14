@@ -125,7 +125,7 @@ export default function LoginPage() {
       if (error) throw error
       setResendLockedUntil(Date.now() + RESEND_COOLDOWN_MS)
       setNow(Date.now())
-      setNotice('인증 메일을 다시 보냈어 📮 가장 최근에 온 메일의 링크를 눌러줘')
+      setNotice('아직 인증 전이라면 인증 메일을 다시 보냈어 📮 가장 최근에 온 메일의 링크를 눌러줘')
       dismissLinkError()
     } catch (e) {
       setError(errorMessage(e))
@@ -252,6 +252,7 @@ export default function LoginPage() {
 
   /** 비밀번호 재설정 메일 보내기. 가입 여부는 드러내지 않게 결과 문구를 하나로 쓴다 */
   async function sendReset() {
+    if (resendWait > 0) return // 메일은 1분에 한 번 (Gmail 발송 한도·서버 제한)
     const mySeq = ++reqSeq.current
     busyRef.current = true
     setBusy(true)
@@ -259,6 +260,8 @@ export default function LoginPage() {
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: appUrl() })
       if (error) throw error
       if (reqSeq.current !== mySeq) return
+      setResendLockedUntil(Date.now() + RESEND_COOLDOWN_MS)
+      setNow(Date.now())
       setNotice(
         '이 이메일로 가입돼 있으면 비밀번호 재설정 링크를 보냈어 📮 메일의 링크를 누르면 새 비밀번호를 정할 수 있어',
       )
@@ -430,14 +433,20 @@ export default function LoginPage() {
                 : '📮 인증 메일이 안 왔어? 다시 받기'}
           </button>
         )}
-        <PrimaryButton type="submit" className="mt-2 w-full" disabled={busy || oauthBusy !== null}>
+        <PrimaryButton
+          type="submit"
+          className="mt-2 w-full"
+          disabled={busy || oauthBusy !== null || (mode === 'reset' && resendWait > 0)}
+        >
           {busy
             ? '잠깐만… 💭'
             : mode === 'login'
               ? '로그인 💗'
               : mode === 'signup'
                 ? '가입하기 💗'
-                : '재설정 링크 받기 📮'}
+                : resendWait > 0
+                  ? `${resendWait}초 뒤에 다시 받을 수 있어`
+                  : '재설정 링크 받기 📮'}
         </PrimaryButton>
         {mode === 'login' && (
           <button

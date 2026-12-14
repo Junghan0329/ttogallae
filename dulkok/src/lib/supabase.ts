@@ -1,4 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+// 재설정 링크 주소를 Supabase 가 지우기 전에 기억해 두도록 클라이언트보다 먼저 평가한다
+import './authLinkError'
 import { authStorage } from './authStorage'
 
 const url = import.meta.env.VITE_SUPABASE_URL?.trim()
@@ -109,6 +111,12 @@ export async function fetchEnabledOAuthProviders(): Promise<OAuthProvider[]> {
 /** Supabase/PostgREST 오류를 사용자에게 보여줄 한국어 문장으로 */
 export function errorMessage(e: unknown): string {
   const msg = (e as { message?: string })?.message ?? String(e)
+  const code = (e as { code?: string })?.code
+  if (code === 'over_email_send_rate_limit' || /only request this after/i.test(msg))
+    return '메일을 너무 자주 요청했어. 1분쯤 뒤에 다시 해줘'
+  if (code === 'email_not_confirmed') return '메일함에서 가입 인증 링크를 먼저 눌러줘'
+  if (code === 'same_password') return '전에 쓰던 비밀번호와 다른 걸로 정해줘'
+  if (code === 'weak_password') return '비밀번호가 너무 쉬워. 더 길고 섞인 걸로 정해줘'
   if (/Invalid login credentials/i.test(msg)) return '이메일이나 비밀번호가 맞지 않아'
   if (/User already registered/i.test(msg)) return '이미 가입된 이메일이야. 로그인해줘'
   if (/Password should be at least/i.test(msg)) return '비밀번호는 6자 이상이어야 해'

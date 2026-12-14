@@ -1,20 +1,27 @@
 import { useState, type FormEvent } from 'react'
-import { usePasswordRecovery, useSession } from '../hooks/auth'
+import { useSession } from '../hooks/auth'
+import { completeRecovery, finishRecovery, useRecoveryUserId } from '../hooks/recovery'
+import { useBodyScrollLock } from '../hooks/scrollLock'
 import { errorMessage, supabase } from '../lib/supabase'
 import { PrimaryButton } from './ui'
 
 /** 비밀번호 재설정 메일 링크로 들어오면 어느 화면이든 맨 위에 뜨는 "새 비밀번호 정하기" */
 export function PasswordRecoveryScreen() {
-  const { recovering, finishRecovery } = usePasswordRecovery()
+  const recoveryUserId = useRecoveryUserId()
   const session = useSession()
+  // 링크로 들어온 바로 그 계정의 세션일 때만 (세션 확인 중이거나 다른 계정이면 띄우지 않는다)
+  if (!recoveryUserId || !session || session.user.id !== recoveryUserId) return null
+  // 계정마다 새로 그려서 이전 입력·완료 상태가 남지 않게
+  return <RecoveryDialog key={recoveryUserId} email={session.user.email ?? ''} />
+}
+
+function RecoveryDialog({ email }: { email: string }) {
+  useBodyScrollLock(true)
   const [password, setPassword] = useState('')
   const [password2, setPassword2] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
-
-  // 링크의 로그인 세션이 있어야 바꿀 수 있다 (세션 확인 중이거나 없으면 띄우지 않는다)
-  if (!recovering || !session) return null
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -25,7 +32,12 @@ export function PasswordRecoveryScreen() {
     try {
       const { error } = await supabase.auth.updateUser({ password })
       if (error) throw error
+      completeRecovery() // 새로고침해도 다시 묻지 않게
+      setPassword('')
+      setPassword2('')
       setDone(true)
+      // 구글로만 가입했던 계정이면 로그인 수단 목록(이메일 추가)을 바로 반영
+      void supabase.auth.refreshSession().catch(() => undefined)
     } catch (e) {
       setError(errorMessage(e))
     } finally {
@@ -62,7 +74,12 @@ export function PasswordRecoveryScreen() {
               새 비밀번호 정하기
             </h2>
             <p className="mt-1 text-center text-sm text-ink-sub">메일 링크 확인 완료! 앞으로 쓸 비밀번호를 정해줘</p>
-            <div className="mt-5 space-y-2.5">
+            {email && (
+              <p className="mt-2 truncate rounded-full bg-primary-tint px-3 py-1.5 text-center text-xs font-bold text-primary-dark">
+                {email}
+              </p>
+            )}
+            <div className="mt-4 space-y-2.5">
               <input
                 type="password"
                 autoComplete="new-password"

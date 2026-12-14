@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { withGa } from '../lib/format'
 import { qk, queryClient } from '../lib/queryClient'
 import { isDemo, isSupabaseConfigured, supabase } from '../lib/supabase'
 import { coupleRepository, profileRepository } from '../repositories/coupleRepository'
@@ -264,7 +265,7 @@ export function RealtimeSync() {
           const body = note ? `${placeName} — ${note}` : `${placeName} 확인해봐!`
           // tag 를 Web Push(send-push)와 같은 shared-<id> 로 맞춰서 알림이 두 번 쌓이지 않게
           void showLocalNotification(
-            `💌 ${senderName}가 장소를 공유했어!`,
+            `💌 ${withGa(senderName)} 장소를 공유했어!`,
             body,
             reservationUrl ?? './shared',
             `shared-${String(row.id ?? '')}`,

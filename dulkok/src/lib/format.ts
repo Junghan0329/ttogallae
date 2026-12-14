@@ -6,6 +6,14 @@ export function newId(): string {
 }
 
 /** 한국어 받침 여부에 맞춰 '이가'/'가'를 붙인다 (예: 콩이→콩이가, 곰돌→곰돌이가) */
+/** 이름 뒤 '는': 받침이 있으면 '이는' (곰돌 → 곰돌이는, 콩이 → 콩이는) — withGa 와 같은 말투 */
+export function withNeun(name: string): string {
+  const trimmed = name.trim()
+  const last = trimmed.charCodeAt(trimmed.length - 1)
+  if (last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0) return `${trimmed}이는`
+  return `${trimmed}는`
+}
+
 export function withGa(name: string): string {
   const trimmed = name.trim()
   const last = trimmed.charCodeAt(trimmed.length - 1)

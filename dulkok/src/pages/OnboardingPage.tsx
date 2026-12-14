@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Navigate } from 'react-router'
 import { ErrorNotice, LoadingNotice } from '../components/AppLayout'
 import { AccountMergeForm } from '../components/AccountMergeForm'
+import { takeOpenMergeFlag } from '../lib/accountMerge'
 import { EmojiPicker, PrimaryButton } from '../components/ui'
 import { signOut } from '../hooks/auth'
 import { useGate, useMe } from '../hooks/data'
@@ -27,7 +28,7 @@ export default function OnboardingPage() {
       <Steps step={gate === 'noProfile' ? 1 : 2} />
       {gate === 'noProfile' ? <ProfileStep /> : <CoupleStep />}
       {/* 구글·카카오로 들어왔는데 사실 이메일로 가입했던 사람: 새로 생긴 이 계정을 원래 계정으로 합친다 */}
-      <AccountMergeForm className="mt-6" />
+      <AccountMergeForm className="mt-6" defaultOpen={takeOpenMergeFlag()} />
       <button type="button" onClick={() => signOut()} className="mt-auto pt-8 text-center text-xs text-ink-muted underline">
         다른 계정으로 로그인하기
       </button>

@@ -31,7 +31,7 @@ import { useVisitMasker } from '../hooks/secretReview'
 import { CATEGORY_MAP, PARTNER_IDS, PARTNER_THEME } from '../lib/constants'
 import { anniversaryLabel, visitDayLabel } from '../lib/dday'
 import { differenceInCalendarDays, parseISO } from 'date-fns'
-import { formatDate, formatRating, todayYmd } from '../lib/format'
+import { formatDate, formatRating, todayYmd, withNeun } from '../lib/format'
 import { averageRating, type MaskedVisit } from '../lib/match'
 import { visitRepository } from '../repositories/visitRepository'
 import type { CoupleProfile, PartnerId } from '../types'
@@ -204,7 +204,7 @@ function SummaryBanner({ visit, couple, reveal }: { visit: MaskedVisit; couple: 
   let consensus: string
   if (visit.sealedPartner) {
     const p = couple.partners[visit.sealedPartner]
-    consensus = `🔒 ${p.name}는 벌써 남겼어! 내 한 줄을 쓰면 열려`
+    consensus = `🔒 ${withNeun(p.name)} 벌써 남겼어! 내 한 줄을 쓰면 열려`
   } else if (!a || !b) {
     const missing = !a ? couple.partners.partner_a : couple.partners.partner_b
     consensus = !a && !b ? '아직 아무도 후기를 안 남겼어' : `${missing.avatarEmoji} ${missing.name}의 한 줄을 기다리는 중`

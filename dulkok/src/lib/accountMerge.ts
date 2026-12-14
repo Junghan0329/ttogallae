@@ -11,6 +11,31 @@ import { createEphemeralClient, supabase, type OAuthProvider } from './supabase'
  * 기기에 진행 상태를 남기지 않아서 공용 기기에서 다른 사람이 이어받을 수 없다.
  */
 
+const OPEN_MERGE_KEY = 'ttogallae.openMergeForm'
+let openMergeFlag: boolean | null = null
+
+/** 안내 카드에서 소셜 로그인하러 가기 직전에: 돌아오면 합치기 칸을 펼쳐 두라는 표시 (비밀 아님, 이 탭에서만) */
+export function markOpenMergeForm() {
+  try {
+    window.sessionStorage.setItem(OPEN_MERGE_KEY, '1')
+  } catch {
+    /* 못 남겨도 정보 탭 아래 로그인 연결에서 찾을 수 있다 */
+  }
+}
+
+/** 돌아온 뒤 한 번: 합치기 칸을 펼쳐야 하는지. 처음 읽을 때 지우고, 같은 페이지에선 같은 답을 돌려준다 */
+export function takeOpenMergeFlag(): boolean {
+  if (openMergeFlag === null) {
+    try {
+      openMergeFlag = window.sessionStorage.getItem(OPEN_MERGE_KEY) === '1'
+      window.sessionStorage.removeItem(OPEN_MERGE_KEY)
+    } catch {
+      openMergeFlag = false
+    }
+  }
+  return openMergeFlag
+}
+
 /** 지금 로그인한 계정이 이메일·비밀번호 없이 소셜로만 들어온 계정인지, 그렇다면 어떤 소셜인지 */
 export function socialOnlyProvider(user: {
   app_metadata?: Record<string, unknown>

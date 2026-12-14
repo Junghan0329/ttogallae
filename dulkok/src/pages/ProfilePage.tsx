@@ -16,6 +16,7 @@ import { CATEGORY_MAP, PARTNER_IDS, PARTNER_THEME } from '../lib/constants'
 import { dayCount, ddayLabel, upcomingAnniversaries } from '../lib/dday'
 import { formatDate, formatRating, todayYmd } from '../lib/format'
 import { AccountMergeForm } from '../components/AccountMergeForm'
+import { markOpenMergeForm, takeOpenMergeFlag } from '../lib/accountMerge'
 import { appUrl } from '../lib/invite'
 import { MAP_APP_IDS, MAP_APPS } from '../lib/mapApps'
 import {
@@ -60,18 +61,6 @@ function readLinkError(): Notice | null {
 }
 
 const LINKING_KEY = 'ttogallae.linkingProvider'
-const OPEN_MERGE_KEY = 'ttogallae.openMergeForm'
-
-/** 안내 카드에서 소셜 로그인하러 갔다가 돌아온 경우 한 번만 true (합치기 칸을 맨 위에 펼친다) */
-function takeOpenMergeFlag(): boolean {
-  try {
-    const on = window.sessionStorage.getItem(OPEN_MERGE_KEY) === '1'
-    window.sessionStorage.removeItem(OPEN_MERGE_KEY)
-    return on
-  } catch {
-    return false
-  }
-}
 
 function rememberLinkingProvider(provider: OAuthProvider) {
   try {
@@ -106,11 +95,7 @@ function AccountMergeOffer({ provider, onClose }: { provider: OAuthProvider; onC
   // 그 소셜 계정(= 따로 생긴 계정)으로 로그인하러 간다. 돌아오면 첫 화면이나 정보 탭에 '이메일 계정으로 합치기' 칸이 있다
   const start = async () => {
     markOAuthStart()
-    try {
-      window.sessionStorage.setItem(OPEN_MERGE_KEY, '1')
-    } catch {
-      /* 못 남겨도 정보 탭 아래 로그인 연결에서 찾을 수 있다 */
-    }
+    markOpenMergeForm() // 돌아오면(첫 화면이든 정보 탭이든) 합치기 칸을 펼쳐 둔다
     setBusy(true)
     setError(null)
     try {

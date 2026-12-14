@@ -43,7 +43,7 @@ export function AccountMergeForm({
       return
     }
     const ok = window.confirm(
-      `지금 ${label} 계정에 있는 기록은 이메일 계정으로 옮기고, 이 ${label} 쪽 또갈래 계정은 지울게. 그다음 이메일 계정에 ${label}을 연결해. 계속할까?`,
+      `지금 ${label} 계정에 있는 기록은 이메일 계정으로 옮기고, 이 ${label} 쪽 또갈래 계정은 지울게. 그다음 이메일 계정에 ${label}${provider === 'google' ? '을' : '를'} 연결해. 계속할까?`,
     )
     if (!ok) return
     setBusy(true)

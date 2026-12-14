@@ -7,6 +7,13 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3.6.7'
 
+/** 이름 뒤 '가': 받침이 있으면 '이가' (src/lib/format.ts 의 withGa 와 같음) */
+function withGa(name: string): string {
+  const t = name.trim()
+  const last = t.charCodeAt(t.length - 1)
+  return last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0 ? `${t}이가` : `${t}가`
+}
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -81,7 +88,7 @@ Deno.serve(async (req) => {
 
     webpush.setVapidDetails(vapidSubject, vapidPublic, vapidPrivate)
     const payload = JSON.stringify({
-      title: `💌 ${senderProfile?.name ?? '짝꿍'}가 장소를 공유했어!`,
+      title: `💌 ${withGa(senderProfile?.name ?? '짝꿍')} 장소를 공유했어!`,
       body: place.note ? `${place.place_name} — ${place.note}` : `${place.place_name} 확인해봐!`,
       url: place.reservation_url || './shared',
       tag: `shared-${place.id}`,

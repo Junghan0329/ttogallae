@@ -1,6 +1,7 @@
 import { ExternalLink, Mail, Search, Sparkles, X } from 'lucide-react'
 import { LoadingNotice } from '../components/AppLayout'
 import { InviteBanner } from '../components/InviteBanner'
+import { PhotoImg } from '../components/PhotoImg'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { PartnerSwitcher } from '../components/PartnerSwitcher'
@@ -11,8 +12,10 @@ import { useVisitMasker } from '../hooks/secretReview'
 import { CATEGORIES } from '../lib/constants'
 import { dayCount, upcomingAnniversaries } from '../lib/dday'
 import { describeLink } from '../lib/links'
+import { todayYmd } from '../lib/format'
 import { averageRating, bothWantRevisit } from '../lib/match'
-import type { Partner, PlaceCategory } from '../types'
+import { pickMemory } from '../lib/memories'
+import type { Partner, PlaceCategory, PlaceVisit } from '../types'
 
 /** 홈 맨 위: 두 사람 + 두근두근 하트 + 우리 사이 D+N + 다가오는 기념일 */
 function CoupleCard({ a, b, anniversaryDate }: { a: Partner; b: Partner; anniversaryDate: string }) {
@@ -39,6 +42,57 @@ function CoupleCard({ a, b, anniversaryDate }: { a: Partner; b: Partner; anniver
           {next.daysLeft === 0 ? `🎉 오늘은 우리 ${next.label}이야!` : `🎂 ${next.label}까지 ${next.daysLeft}일 남았어`}
         </p>
       )}
+    </section>
+  )
+}
+
+const MEMORY_DISMISS_KEY = 'ttogallae.memoryDismissed'
+
+/** 추억 카드: "N년 전 오늘" 또는 오래 다시 안 간 '둘 다 또갈래' 장소 하나. 닫으면 오늘 하루 안 보인다 */
+/** visits 는 홈에서 시크릿 후기로 가린 사본 (봉인된 짝꿍 후기는 둘 다 또갈래 판단에 안 씀) */
+function MemoryCard({ visits }: { visits: PlaceVisit[] | undefined }) {
+  const [today] = useState(todayYmd)
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      return localStorage.getItem(MEMORY_DISMISS_KEY) === today
+    } catch {
+      return false
+    }
+  })
+  const memory = useMemo(() => (visits ? pickMemory(visits, today) : null), [visits, today])
+  if (!memory || dismissed) return null
+
+  const close = () => {
+    setDismissed(true)
+    try {
+      localStorage.setItem(MEMORY_DISMISS_KEY, today)
+    } catch {
+      /* 무시 */
+    }
+  }
+  const { visit } = memory
+  return (
+    <section className="relative mx-4 mt-3 overflow-hidden rounded-3xl border border-line bg-gradient-to-br from-lilac-tint/70 via-surface to-amber-tint/60 shadow-card">
+      <Link to={`/places/${visit.id}`} className="squish flex items-center gap-3 p-3 pr-10">
+        <PhotoImg photoId={visit.photoIds[0]} className="size-16 shrink-0 rounded-2xl" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] font-bold text-lilac">
+            {memory.kind === 'onThisDay' ? `🕰️ ${memory.yearsAgo}년 전 오늘` : `💭 간 지 ${memory.daysSince}일 됐어`}
+          </p>
+          <p className="truncate font-serif text-[18px] leading-snug text-ink">{visit.placeName}</p>
+          <p className="truncate text-xs text-ink-sub">
+            {memory.kind === 'onThisDay' ? '이날 우리 여기 갔었어 💗' : '둘 다 또 가고 싶댔잖아! 다시 가볼까?'}
+          </p>
+        </div>
+      </Link>
+      <button
+        type="button"
+        aria-label="오늘은 그만 보기"
+        onClick={close}
+        className="squish absolute top-2 right-2 grid size-8 place-items-center rounded-full text-ink-muted hover:bg-white/60"
+      >
+        <X size={15} />
+      </button>
     </section>
   )
 }
@@ -156,6 +210,8 @@ export default function HomePage() {
       <InviteBanner />
 
       <RouletteEntry />
+
+      {unreadShared.length === 0 && <MemoryCard visits={visits} />}
 
       {/* 짝꿍이 보낸 미확인 공유 장소 알림 배너 (1순위 앱 내 알림) */}
       {unreadShared.length > 0 && (() => {

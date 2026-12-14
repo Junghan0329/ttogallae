@@ -21,14 +21,20 @@ async function fetchBlob(url: string): Promise<Blob | null> {
   return res?.ok ? res.blob() : null
 }
 
-async function photoDataUrl(photoId: string): Promise<string | null> {
+/** 사진 원본 파일 받기 (백업·폴라로이드 이미지용). 못 받으면 null */
+export async function fetchPhotoBlob(photoId: string): Promise<Blob | null> {
   const cached = queryClient.getQueryData<string>(qk.photoUrl(photoId))
   // 캐시된 서명 URL 이 만료됐을 수 있으니, 실패하면 새로 서명받아 한 번 더 시도
   let blob = cached ? await fetchBlob(cached) : null
   if (!blob) {
-    const fresh = await signPhotoById(photoId)
+    const fresh = await signPhotoById(photoId).catch(() => null)
     blob = fresh ? await fetchBlob(fresh) : null
   }
+  return blob
+}
+
+async function photoDataUrl(photoId: string): Promise<string | null> {
+  const blob = await fetchPhotoBlob(photoId)
   return blob ? blobToDataUrl(blob) : null
 }
 

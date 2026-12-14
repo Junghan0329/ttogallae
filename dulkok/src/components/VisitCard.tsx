@@ -1,5 +1,6 @@
 import { Images } from 'lucide-react'
 import { Link } from 'react-router'
+import { useVisitChain } from '../hooks/revisits'
 import { useVisitMasker } from '../hooks/secretReview'
 import { anniversaryLabel, dayCount } from '../lib/dday'
 import { CATEGORY_MAP, PARTNER_IDS } from '../lib/constants'
@@ -23,6 +24,9 @@ export function VisitCard({
   // 시크릿 후기: 내가 아직 안 썼으면 짝꿍 별점·한 줄은 가린다
   const visit = useVisitMasker()(rawVisit)
   const sealed = visit.sealedPartner
+  // 같은 곳을 여러 번 갔으면 몇 번째 방문인지
+  const chain = useVisitChain(rawVisit.id)
+  const nth = chain && chain.total > 1 ? `🔁 ${chain.index}번째 방문` : null
   const cat = CATEGORY_MAP[visit.category]
   const days = dayCount(couple.anniversaryDate, visit.visitDate)
   const anniv = anniversaryLabel(couple.anniversaryDate, visit.visitDate)
@@ -40,6 +44,7 @@ export function VisitCard({
           </div>
           <p className="mt-0.5 truncate text-xs text-ink-sub">
             {cat.emoji} {cat.label} · {visit.region} · {formatDate(visit.visitDate)}
+            {nth && <span className="ml-1 font-bold text-primary-dark">{nth}</span>}
           </p>
           <div className="mt-2 flex items-center gap-2">
             {PARTNER_IDS.map((pid) => {
@@ -94,7 +99,14 @@ export function VisitCard({
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="truncate font-serif text-[19px] leading-tight text-ink">{visit.placeName}</p>
-            <p className="text-[13px] text-ink-sub">📍 {visit.region}</p>
+            <p className="text-[13px] text-ink-sub">
+              📍 {visit.region}
+              {nth && (
+                <span className="ml-1.5 rounded-full bg-primary-tint px-2 py-0.5 text-[11px] font-bold whitespace-nowrap text-primary-dark">
+                  {nth}
+                </span>
+              )}
+            </p>
           </div>
           <MatchBadge visit={visit} />
         </div>

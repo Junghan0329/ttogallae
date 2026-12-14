@@ -25,16 +25,28 @@ import {
 } from '../components/ui'
 import { useCouple, useVisit } from '../hooks/data'
 import { useCurrentPartner } from '../hooks/currentPartner'
+import { useVisitChain } from '../hooks/revisits'
 import { useVisitMasker } from '../hooks/secretReview'
 import { CATEGORY_MAP, PARTNER_IDS, PARTNER_THEME } from '../lib/constants'
 import { anniversaryLabel, dayCount } from '../lib/dday'
-import { formatDate } from '../lib/format'
+import { differenceInCalendarDays, parseISO } from 'date-fns'
+import { formatDate, todayYmd } from '../lib/format'
 import { averageRating, type MaskedVisit } from '../lib/match'
 import { visitRepository } from '../repositories/visitRepository'
 import type { CoupleProfile, PartnerId } from '../types'
 
 export default function VisitDetailPage() {
   const { id } = useParams()
+  // 다시 간 기록(🔁)끼리 바로 오갈 때 같은 화면이 재사용되니, 기록이 바뀌면 화면 상태(후기 수정 폼·사진 위치 등)를 새로 만들고 맨 위로
+  const prevId = useRef(id)
+  useEffect(() => {
+    if (prevId.current !== id) window.scrollTo(0, 0)
+    prevId.current = id
+  }, [id])
+  return <VisitDetailBody key={id} id={id} />
+}
+
+function VisitDetailBody({ id }: { id?: string }) {
   const couple = useCouple()
   const rawVisit = useVisit(id)
   const navigate = useNavigate()
@@ -165,6 +177,8 @@ export default function VisitDetailPage() {
         <PlaceInfoCard visit={visit} />
 
         <SummaryBanner visit={visit} couple={couple} reveal={revealBurst} />
+
+        <RevisitHistory visitId={visit.id} />
 
         <h3 className="flex items-center gap-1.5 px-1 pt-2 font-serif text-[19px] text-ink"><span className="animate-heartbeat">💗</span> 두 사람의 한 줄</h3>
         {PARTNER_IDS.map((pid) => (
@@ -365,6 +379,51 @@ function ReviewSlot({
         {review.comment ? `“${review.comment}”` : <span className="text-ink-muted">별점만 남겼어</span>}
       </p>
     </div>
+  )
+}
+
+/** 같은 곳 방문 기록: 몇 번 왔는지 + 회차별 날짜·커플 평점 (짝꿍 후기가 봉인된 회차는 🔒) */
+function RevisitHistory({ visitId }: { visitId: string }) {
+  const info = useVisitChain(visitId)
+  const mask = useVisitMasker()
+  const navigate = useNavigate()
+  const [today] = useState(todayYmd)
+  if (!info || info.total < 2) return null
+  const first = info.chain.visits[0]
+  const firstDays = Math.max(0, differenceInCalendarDays(parseISO(today), parseISO(first.visitDate)))
+  return (
+    <Card className="p-4">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="font-serif text-[18px] text-ink">🔁 여기 벌써 {info.total}번 왔어!</h3>
+        <span className="text-[11px] font-bold text-ink-sub tabular">처음 온 지 {firstDays}일</span>
+      </div>
+      <ol className="mt-3 space-y-1.5">
+        {info.chain.visits.map((v, i) => {
+          const shown = mask(v)
+          const avg = averageRating(shown)
+          const current = v.id === visitId
+          return (
+            <li key={v.id}>
+              <button
+                type="button"
+                disabled={current}
+                onClick={() => navigate(`/places/${v.id}`)}
+                className={`squish flex min-h-[40px] w-full items-center gap-2 rounded-2xl px-3 py-2 text-left text-[13px] ${
+                  current ? 'bg-primary-tint font-bold text-primary-dark' : 'bg-paper text-ink hover:bg-primary-tint/50'
+                }`}
+              >
+                <span className="w-14 shrink-0 font-bold tabular">{i + 1}번째</span>
+                <span className="min-w-0 flex-1 truncate tabular">{formatDate(v.visitDate)}</span>
+                <span className="shrink-0 font-serif text-amber-dark tabular">
+                  {shown.sealedPartner ? '🔒' : avg !== null ? `★ ${avg.toFixed(1)}` : '-'}
+                </span>
+                {current && <span className="shrink-0 text-[11px]">지금 보는 중</span>}
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+    </Card>
   )
 }
 

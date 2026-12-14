@@ -2,6 +2,7 @@ import { ExternalLink, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { subscribeIncomingSharedAlert, useCouple, type IncomingSharedAlert } from '../hooks/data'
+import { withGa } from '../lib/format'
 import { describeLink } from '../lib/links'
 
 /** 짝꿍이 새 장소를 실시간으로 공유했을 때 화면 맨 위에 뜨는 알림 카드 (1순위 앱 내 알림) */
@@ -38,7 +39,7 @@ export function SharedPlaceAlert() {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-bold text-primary-dark">
-              💌 {sender.name}가 가고 싶은 곳을 보냈어!
+              💌 {withGa(sender.name)} 가고 싶은 곳을 보냈어!
             </p>
             <p className="truncate font-serif text-[17px] leading-snug text-ink">{alert.placeName}</p>
             {alert.note && (

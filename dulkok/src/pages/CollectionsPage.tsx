@@ -7,6 +7,7 @@ import { useCurrentPartner } from '../hooks/currentPartner'
 import { useCouple, useVisits } from '../hooks/data'
 import { useVisitMasker } from '../hooks/secretReview'
 import { PARTNER_IDS, PARTNER_THEME } from '../lib/constants'
+import { withGa } from '../lib/format'
 import { anyWantRevisit, averageRating, bothWantRevisit, pendingPartners } from '../lib/match'
 import { groupVisitsByRegion } from '../lib/stats'
 
@@ -21,15 +22,6 @@ const TABS: { id: CollectionTab; label: string }[] = [
 function parseTab(raw: string | null): CollectionTab {
   if (raw === 'pending' || raw === 'region' || raw === 'revisit') return raw
   return 'revisit'
-}
-
-/** 한국어 받침 여부에 맞춰 '이가'/'가'를 붙인다 (예: 콩이→콩이가, 곰돌→곰돌이가) */
-function withGa(name: string): string {
-  const last = name.trim().charCodeAt(name.trim().length - 1)
-  if (last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0) {
-    return `${name}이가`
-  }
-  return `${name}가`
 }
 
 function rankBadge(index: number): { emoji: string; label: string; className: string; wiggle?: boolean } | null {

@@ -7,7 +7,7 @@ import { useCouple, useSharedPlacesQuery } from '../hooks/data'
 import { usePreferredMapApp } from '../hooks/mapApp'
 import { downloadCalendarAlarm } from '../lib/calendarAlarm'
 import { PARTNER_THEME } from '../lib/constants'
-import { formatShortDateTime } from '../lib/format'
+import { formatShortDateTime, withGa } from '../lib/format'
 import { describeLink } from '../lib/links'
 import { MAP_APPS, placeUrl } from '../lib/mapApps'
 import { parseKoreanOpenTime, toDateTimeLocalValue } from '../lib/sharedText'
@@ -297,8 +297,7 @@ function SharedPlaceCard({
         <div className="flex min-w-0 items-center gap-2">
           <PartnerAvatar partner={sender} size={28} />
           <span className={`truncate text-xs font-bold ${theme.text}`}>
-            {sender.name}
-            {item.createdBySlot === mySlot ? ' (나)' : '가 보냄'}
+            {item.createdBySlot === mySlot ? `${sender.name} (나)` : `${withGa(sender.name)} 보냄`}
           </span>
           {isUnread && (
             <span className="animate-pop-in rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-white">

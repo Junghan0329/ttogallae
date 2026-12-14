@@ -13,7 +13,7 @@ import { useVisitMasker } from '../hooks/secretReview'
 import { CATEGORIES } from '../lib/constants'
 import { dayCount, ddayLabel, upcomingAnniversaries } from '../lib/dday'
 import { describeLink } from '../lib/links'
-import { todayYmd } from '../lib/format'
+import { todayYmd, withGa } from '../lib/format'
 import { averageRating, bothWantRevisit } from '../lib/match'
 import { latestVisitsOf } from '../lib/revisits'
 import { pickMemory } from '../lib/memories'
@@ -232,7 +232,7 @@ export default function HomePage() {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-bold text-primary-dark">
-                  💌 {sender.name}가 보낸 가고 싶은 곳 {unreadShared.length}곳
+                  💌 {withGa(sender.name)} 보낸 가고 싶은 곳 {unreadShared.length}곳
                 </p>
                 <p className="truncate font-serif text-[18px] leading-snug text-ink">{latest.placeName}</p>
                 {latest.note && (

@@ -5,6 +5,16 @@ export function newId(): string {
   return crypto.randomUUID()
 }
 
+/** 한국어 받침 여부에 맞춰 '이가'/'가'를 붙인다 (예: 콩이→콩이가, 곰돌→곰돌이가) */
+export function withGa(name: string): string {
+  const trimmed = name.trim()
+  const last = trimmed.charCodeAt(trimmed.length - 1)
+  if (last >= 0xac00 && last <= 0xd7a3 && (last - 0xac00) % 28 !== 0) {
+    return `${trimmed}이가`
+  }
+  return `${trimmed}가`
+}
+
 /** 예약 오픈 시각 같은 짧은 날짜·시간: "12/14 (일) 09:30" */
 export function formatShortDateTime(date: Date): string {
   return format(date, 'M/d (EEE) HH:mm', { locale: ko })

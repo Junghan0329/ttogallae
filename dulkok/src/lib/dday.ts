@@ -18,19 +18,22 @@ export function visitDayLabel(anniversaryYmd: string, onYmd: string): string {
   return n >= 1 ? `만난 지 ${n}일째` : `사귀기 ${1 - n}일 전`
 }
 
-/** 100일 단위·주년 당일 또는 ±1일이면 기념일 이름, 아니면 null */
-export function anniversaryLabel(anniversaryYmd: string, onYmd: string): string | null {
+/**
+ * 100일 단위·주년이면 기념일 이름, 아니면 null.
+ * tolerance 1(기본) = 그날 앞뒤 하루까지 (기록 카드·상세 리본), 0 = 딱 그날만 (캘린더 칸)
+ */
+export function anniversaryLabel(anniversaryYmd: string, onYmd: string, tolerance: 0 | 1 = 1): string | null {
   const n = dayCount(anniversaryYmd, onYmd)
   if (n < 2) return null
-  for (const d of [n - 1, n, n + 1]) {
+  for (let d = n - tolerance; d <= n + tolerance; d++) {
     if (d >= 100 && d % 100 === 0) return `${d}일`
   }
   const base = parseISO(anniversaryYmd)
   const on = parseISO(onYmd)
   for (let y = 1; y <= 60; y++) {
     const diff = differenceInCalendarDays(on, addYears(base, y))
-    if (Math.abs(diff) <= 1) return `${y}주년`
-    if (diff < -1) break
+    if (Math.abs(diff) <= tolerance) return `${y}주년`
+    if (diff < -tolerance) break
   }
   return null
 }

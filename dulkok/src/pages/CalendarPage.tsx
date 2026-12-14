@@ -1,13 +1,10 @@
 import {
   addMonths,
-  addYears,
-  differenceInCalendarDays,
   eachDayOfInterval,
   endOfMonth,
   endOfWeek,
   format,
   isSameMonth,
-  parseISO,
   startOfMonth,
   startOfWeek,
   subMonths,
@@ -21,25 +18,11 @@ import { Card, primaryLinkClass, TopBar } from '../components/ui'
 import { VisitCard } from '../components/VisitCard'
 import { useCouple, useVisits } from '../hooks/data'
 import { CATEGORY_MAP } from '../lib/constants'
-import { dayCount } from '../lib/dday'
+import { anniversaryLabel, dayCount } from '../lib/dday'
 import { formatDateKo, todayYmd } from '../lib/format'
 import type { PlaceVisit } from '../types'
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const
-
-/** 달력 칸에는 ±1일 범위 대신 정확한 100일 단위·주년 당일만 강조한다 */
-function exactAnniversaryLabel(anniversaryYmd: string, onYmd: string): string | null {
-  const n = dayCount(anniversaryYmd, onYmd)
-  if (n >= 100 && n % 100 === 0) return `${n}일`
-  const base = parseISO(anniversaryYmd)
-  const on = parseISO(onYmd)
-  for (let y = 1; y <= 60; y++) {
-    const diff = differenceInCalendarDays(on, addYears(base, y))
-    if (diff === 0) return `${y}주년`
-    if (diff < 0) break
-  }
-  return null
-}
 
 export default function CalendarPage() {
   const couple = useCouple()
@@ -118,7 +101,7 @@ export default function CalendarPage() {
   }
 
   const selectedDayCount = selectedDate ? dayCount(couple.anniversaryDate, selectedDate) : null
-  const selectedAnniv = selectedDate ? exactAnniversaryLabel(couple.anniversaryDate, selectedDate) : null
+  const selectedAnniv = selectedDate ? anniversaryLabel(couple.anniversaryDate, selectedDate, 0) : null
 
   return (
     <>
@@ -193,7 +176,7 @@ export default function CalendarPage() {
               const coverPhotoId = firstVisit?.photoIds[0]
               const isToday = ymd === today
               const isSelected = ymd === selectedDate
-              const anniv = inMonth ? exactAnniversaryLabel(couple.anniversaryDate, ymd) : null
+              const anniv = inMonth ? anniversaryLabel(couple.anniversaryDate, ymd, 0) : null // 달력 칸은 기념일 당일만
               const dow = day.getDay()
 
               const dayNumColor =

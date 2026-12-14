@@ -5,7 +5,6 @@ export function newId(): string {
   return crypto.randomUUID()
 }
 
-/** 한국어 받침 여부에 맞춰 '이가'/'가'를 붙인다 (예: 콩이→콩이가, 곰돌→곰돌이가) */
 /** 이름 뒤 '는': 받침이 있으면 '이는' (곰돌 → 곰돌이는, 콩이 → 콩이는) — withGa 와 같은 말투 */
 export function withNeun(name: string): string {
   const trimmed = name.trim()
@@ -14,6 +13,7 @@ export function withNeun(name: string): string {
   return `${trimmed}는`
 }
 
+/** 한국어 받침 여부에 맞춰 '이가'/'가'를 붙인다 (예: 콩이→콩이가, 곰돌→곰돌이가) */
 export function withGa(name: string): string {
   const trimmed = name.trim()
   const last = trimmed.charCodeAt(trimmed.length - 1)

@@ -156,7 +156,15 @@ export default function LoginPage() {
           return
         }
         if (!data.session && !stale()) {
-          setNotice('메일함에 가입 인증 링크를 보냈어. 링크를 누른 다음 여기서 로그인해줘 📮')
+          // 홈 화면 앱(특히 아이폰)은 메일 링크가 Safari 같은 브라우저에서 열려서, 인증 뒤 앱으로 돌아오라고 알려 준다
+          const installed =
+            window.matchMedia?.('(display-mode: standalone)').matches ||
+            (navigator as Navigator & { standalone?: boolean }).standalone === true
+          setNotice(
+            installed
+              ? '메일함에 가입 인증 링크를 보냈어 📮 링크는 브라우저에서 열릴 거야. 인증이 끝나면 이 앱으로 돌아와서 로그인해줘'
+              : '메일함에 가입 인증 링크를 보냈어. 링크를 누른 다음 여기서 로그인해줘 📮',
+          )
           setMode('login')
         }
       }

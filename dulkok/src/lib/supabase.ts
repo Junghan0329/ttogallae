@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { authStorage } from './authStorage'
 
 const url = import.meta.env.VITE_SUPABASE_URL?.trim()
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
@@ -62,7 +63,8 @@ export const supabase: SupabaseClient = createClient(
   isSupabaseConfigured ? url! : 'https://placeholder.supabase.co',
   isSupabaseConfigured ? anonKey! : 'placeholder',
   {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    // 로그인 유지 설정에 따라 세션을 localStorage / sessionStorage 에 둔다 (lib/authStorage.ts)
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: authStorage },
     global: { fetch: (input, init) => fetchWithTimeout(input, init) },
   },
 )
@@ -95,6 +97,12 @@ export function errorMessage(e: unknown): string {
   if (/User already registered/i.test(msg)) return '이미 가입된 이메일이야. 로그인해줘'
   if (/Password should be at least/i.test(msg)) return '비밀번호는 6자 이상이어야 해'
   if (/Email not confirmed/i.test(msg)) return '메일함에서 가입 인증 링크를 먼저 눌러줘'
+  if (/manual linking is disabled|manual_linking_disabled/i.test(msg))
+    return '서버에 소셜 계정 연결 설정이 아직 꺼져 있어'
+  if (/identity is already linked|identity_already_exists/i.test(msg))
+    return '이 소셜 계정은 이미 다른 계정에 연결돼 있어'
+  if (/at least 2 identities|single_identity_not_deletable/i.test(msg))
+    return '로그인 수단이 하나뿐이라 연결을 끊을 수 없어'
   if (/rate limit/i.test(msg)) return '요청이 너무 많아. 잠깐 뒤에 다시 해줘'
   if (/Failed to fetch|fetch failed|NetworkError|Load failed/i.test(msg)) return '인터넷 연결을 확인해줘'
   if (/abort|timeout|timed out/i.test(msg)) return '서버 응답이 늦어지고 있어. 연결을 확인하고 다시 눌러줘'

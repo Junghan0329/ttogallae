@@ -5,6 +5,8 @@ import { LoadingNotice } from '../components/AppLayout'
 import { PrimaryButton } from '../components/ui'
 import { useSession } from '../hooks/auth'
 import { useGate } from '../hooks/data'
+import { useOAuthRelease } from '../hooks/useOAuthRelease'
+import { getSavedEmail, isRememberEnabled, setRememberEnabled, setSavedEmail } from '../lib/authStorage'
 import { appUrl, inviteUrl, pendingInvite } from '../lib/invite'
 import { errorMessage, fetchEnabledOAuthProviders, supabase } from '../lib/supabase'
 
@@ -13,14 +15,18 @@ type Mode = 'login' | 'signup'
 export default function LoginPage() {
   const gate = useGate()
   const [mode, setMode] = useState<Mode>(pendingInvite() ? 'signup' : 'login')
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(getSavedEmail)
   const [password, setPassword] = useState('')
   const [password2, setPassword2] = useState('')
+  // 로그인 유지(기본 켜짐) · 이메일 저장(기본 꺼짐, 저장해 둔 게 있으면 켜진 채로 시작). 둘 다 이 기기에만 저장
+  const [remember, setRemember] = useState(isRememberEnabled)
+  const [saveEmail, setSaveEmail] = useState(() => getSavedEmail() !== '')
   const [busy, setBusy] = useState(false)
   const [oauthBusy, setOauthBusy] = useState<'google' | 'kakao' | null>(null)
   const busyRef = useRef(false) // 이벤트 리스너 안에서 지금 busy 인지 보려고
   const reqSeq = useRef(0) // 이메일 로그인 요청 번호. 버튼을 풀어 준 뒤 늦게 온 옛 결과를 걸러낸다
-  const oauthStartedAt = useRef(0)
+  // 카카오·구글 창에서 뒤로 오거나(iOS 홈 화면 앱은 창을 닫고) 돌아오면 잠긴 소셜 버튼을 푼다
+  const markOAuthStart = useOAuthRelease(() => setOauthBusy(null))
   const session = useSession()
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -32,7 +38,7 @@ export default function LoginPage() {
     staleTime: 10 * 60_000,
   })
 
-  // 앱을 나갔다 돌아왔을 때 잠긴 로그인 버튼 풀기
+  // 앱을 나갔다 돌아왔을 때 잠긴 이메일 로그인 버튼 풀기 (소셜 버튼은 useOAuthRelease 가 푼다)
   useEffect(() => {
     let hiddenAt = 0
     // 진행 중이던 이메일 로그인 결과는 무시하고(번호를 올려서) 버튼을 다시 누를 수 있게
@@ -43,21 +49,14 @@ export default function LoginPage() {
       setBusy(false)
       if (message) setError(message)
     }
-    // 카카오·구글 창에서 뒤로 오거나(iOS 홈 화면 앱은 창을 닫고) 돌아온 경우. 막 이동을 시작한 1초 안은 건드리지 않는다
-    const releaseOauth = () => {
-      if (Date.now() - oauthStartedAt.current > 1000) setOauthBusy(null)
-    }
     const onPageShow = (e: PageTransitionEvent) => {
-      if (!e.persisted) return // 뒤로가기로 예전 화면이 그대로 복원된 경우만
-      releaseEmail()
-      setOauthBusy(null)
+      if (e.persisted) releaseEmail() // 뒤로가기로 예전 화면이 그대로 복원된 경우만
     }
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
         hiddenAt = Date.now()
         return
       }
-      releaseOauth()
       // 잠깐(알림창 내렸다 올리기 등)은 그대로 두고, 3초 넘게 나갔다 오면 연결이 끊겼을 수 있으니 풀어 준다
       if (hiddenAt && Date.now() - hiddenAt >= 3000) {
         releaseEmail('잠깐 나갔다 와서 연결이 끊겼을 수 있어. 다시 눌러줘')
@@ -66,11 +65,9 @@ export default function LoginPage() {
     }
     window.addEventListener('pageshow', onPageShow)
     document.addEventListener('visibilitychange', onVisibility)
-    window.addEventListener('focus', releaseOauth)
     return () => {
       window.removeEventListener('pageshow', onPageShow)
       document.removeEventListener('visibilitychange', onVisibility)
-      window.removeEventListener('focus', releaseOauth)
     }
   }, [])
 
@@ -83,7 +80,8 @@ export default function LoginPage() {
   async function signInSocial(provider: 'google' | 'kakao') {
     setError(null)
     setNotice(null)
-    oauthStartedAt.current = Date.now()
+    setRememberEnabled(remember) // 돌아와서 받는 세션을 어느 저장소에 둘지 미리 정해 둔다
+    markOAuthStart()
     setOauthBusy(provider)
     try {
       const redirectTo = pendingInvite() ? inviteUrl(pendingInvite()) : appUrl()
@@ -116,6 +114,7 @@ export default function LoginPage() {
     setBusy(true)
     // 앱을 나갔다 와서 버튼을 풀어 준 뒤라면 이 요청의 결과는 화면에 반영하지 않는다
     const stale = () => reqSeq.current !== mySeq
+    setRememberEnabled(remember)
     try {
       if (mode === 'login') {
         const { error } = await supabase.auth.signInWithPassword({
@@ -123,6 +122,7 @@ export default function LoginPage() {
           password,
         })
         if (error) throw error
+        if (!stale()) setSavedEmail(saveEmail ? email.trim() : null) // 버튼이 풀린 뒤 체크를 바꿨으면 옛 결과로 덮지 않는다
       } else {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
@@ -212,6 +212,35 @@ export default function LoginPage() {
             className={input}
           />
         )}
+        {/* 로그인 유지는 이메일·소셜 로그인 모두에 적용, 이메일 저장은 로그인 모드에서만 */}
+        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 pt-1 text-[13px] font-medium text-ink-sub">
+          <label className="flex min-h-[36px] cursor-pointer items-center gap-1.5">
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+              className="size-4 accent-primary"
+            />
+            로그인 유지
+          </label>
+          {mode === 'login' && (
+            <label className="flex min-h-[36px] cursor-pointer items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={saveEmail}
+                onChange={(e) => {
+                  setSaveEmail(e.target.checked)
+                  if (!e.target.checked) setSavedEmail(null) // 끄는 순간 바로 지운다 (공용 기기 대비)
+                }}
+                className="size-4 accent-primary"
+              />
+              이메일 저장
+            </label>
+          )}
+        </div>
+        <p className="text-center text-[11px] text-ink-muted">
+          {remember ? '공용 기기에서는 체크를 해제해줘' : '이 탭·앱을 닫으면 로그아웃돼 (새 탭에서는 다시 로그인)'}
+        </p>
         {error && <p className="text-center text-[13px] font-medium text-primary-dark">{error}</p>}
         {notice && <p className="text-center text-[13px] font-medium text-sage">{notice}</p>}
         <PrimaryButton type="submit" className="mt-2 w-full" disabled={busy || oauthBusy !== null}>

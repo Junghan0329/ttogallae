@@ -1,9 +1,12 @@
-import { useQueryClient } from '@tanstack/react-query'
+import type { UserIdentity } from '@supabase/supabase-js'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
-import { Bell, CalendarHeart, Check, Download, Link2, LogOut, Pencil, X } from 'lucide-react'
+import { Bell, CalendarHeart, Check, Download, KeyRound, Link2, LogOut, Pencil, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Card, CoupleHearts, HeartBurst, PartnerAvatar, PrimaryButton, TopBar } from '../components/ui'
 import { signOut } from '../hooks/auth'
+import { useOAuthRelease } from '../hooks/useOAuthRelease'
+import { errorMessage, fetchEnabledOAuthProviders, isDemo, supabase, type OAuthProvider } from '../lib/supabase'
 import { setPreferredMapApp, usePreferredMapApp } from '../hooks/mapApp'
 import { useCouple, useMe, useVisits } from '../hooks/data'
 import { useCurrentPartner } from '../hooks/currentPartner'
@@ -30,6 +33,29 @@ interface Notice {
   text: string
 }
 
+/** 소셜 계정 연결 실패로 돌아온 주소(#error=… / ?error=…)를 한국어 알림으로 */
+function readLinkError(): Notice | null {
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+  const query = new URLSearchParams(window.location.search)
+  const code = hash.get('error_code') ?? query.get('error_code')
+  const err = hash.get('error') ?? query.get('error')
+  const desc = hash.get('error_description') ?? query.get('error_description')
+  if (!code && !err) return null
+  const text =
+    code === 'identity_already_exists'
+      ? '이 소셜 계정은 이미 다른 계정에 연결돼 있어'
+      : code === 'manual_linking_disabled'
+        ? '서버에 소셜 계정 연결 설정이 아직 꺼져 있어'
+        : code === 'single_identity_not_deletable'
+          ? '로그인 수단이 하나뿐이라 연결을 끊을 수 없어'
+          : err === 'access_denied'
+            ? '소셜 계정 연결이 취소됐어'
+            : desc
+              ? errorMessage({ message: desc })
+              : '소셜 계정을 연결하지 못했어. 다시 해줘'
+  return { kind: 'error', text }
+}
+
 export default function ProfilePage() {
   const couple = useCouple()
   const visits = useVisits()
@@ -48,7 +74,12 @@ export default function ProfilePage() {
 
   const [burst, setBurst] = useState(0)
   const [busyAction, setBusyAction] = useState<string | null>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
+  // 소셜 계정 연결에 실패하고 돌아오면 Supabase 가 주소 뒤에 #error=… 만 붙여 두고 알려주지 않는다.
+  // 처음 그릴 때 읽어서 한국어로 알려 주고, 주소는 바로 깨끗이 정리한다
+  const [notice, setNotice] = useState<Notice | null>(readLinkError)
+  useEffect(() => {
+    if (readLinkError()) window.history.replaceState(window.history.state, '', window.location.pathname)
+  }, [])
 
   const startEditing = (c: CoupleProfile) => {
     setMyName(c.partners[mySlot].name)
@@ -182,7 +213,7 @@ export default function ProfilePage() {
 
   return (
     <>
-      <TopBar title="우리" />
+      <TopBar title="정보" />
 
       <div className="space-y-4 px-4 pt-4">
         {/* 상태 알림 배너 */}
@@ -449,6 +480,8 @@ export default function ProfilePage() {
 
         <NotificationSetting userId={me?.userId} />
 
+        <LoginLinkSetting userId={me?.userId} />
+
         {/* 5. 계정 · 데이터 관리 */}
         <Card className="overflow-hidden">
           <div className="border-b border-line/70 px-4 py-3">
@@ -639,6 +672,183 @@ function NotificationSetting({ userId }: { userId?: string }) {
             </button>
           )}
         </div>
+      )}
+    </Card>
+  )
+}
+
+const PROVIDER_LABEL: Record<OAuthProvider, string> = { kakao: '카카오', google: 'Google' }
+
+/** 로그인 연결: 이메일로 가입한 뒤 구글·카카오 계정을 붙이거나 떼기 (어느 쪽으로 로그인해도 같은 계정) */
+function LoginLinkSetting({ userId }: { userId?: string }) {
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<Notice | null>(null)
+  // 구글·카카오 화면에서 뒤로 돌아오면 "이동 중…" 버튼을 푼다
+  const markOAuthStart = useOAuthRelease(() => setBusy((b) => (b?.startsWith('link:') ? null : b)))
+
+  const { data: providers = [] } = useQuery({
+    queryKey: ['oauthProviders'],
+    queryFn: fetchEnabledOAuthProviders,
+    staleTime: 10 * 60_000,
+    enabled: !isDemo,
+  })
+  const identitiesQuery = useQuery({
+    queryKey: ['identities', userId],
+    queryFn: async (): Promise<UserIdentity[]> => {
+      const { data, error } = await supabase.auth.getUserIdentities()
+      if (error) throw error
+      return data.identities
+    },
+    enabled: !!userId && !isDemo,
+    staleTime: 0, // 다른 탭에서 연결하고 돌아와도 바로 최신 상태로
+  })
+  const identities = identitiesQuery.data ?? []
+
+  if (isDemo || !userId) return null
+
+  const find = (p: string) => identities.find((i) => i.provider === p)
+  const emailIdentity = find('email')
+  const canUnlink = identities.length > 1
+  // 서버에서 켠 공급자 + (꺼졌더라도) 이미 연결돼 있는 공급자
+  const shown = (['kakao', 'google'] as const).filter((p) => providers.includes(p) || find(p))
+
+  async function link(provider: OAuthProvider) {
+    setFeedback(null)
+    markOAuthStart()
+    setBusy(`link:${provider}`)
+    try {
+      const { error } = await supabase.auth.linkIdentity({
+        provider,
+        options: { redirectTo: `${appUrl()}profile` },
+      })
+      if (error) throw error
+    } catch (e) {
+      setFeedback({ kind: 'error', text: errorMessage(e) })
+      setBusy(null)
+    }
+  }
+
+  async function unlink(identity: UserIdentity) {
+    const label = PROVIDER_LABEL[identity.provider as OAuthProvider] ?? identity.provider
+    if (!window.confirm(`${label} 연결을 끊을까? 앞으로는 다른 방법으로 로그인해야 해.`)) return
+    setFeedback(null)
+    setBusy(`unlink:${identity.provider}`)
+    try {
+      const { error } = await supabase.auth.unlinkIdentity(identity)
+      if (error) throw error
+      await supabase.auth.refreshSession()
+      await qc.invalidateQueries({ queryKey: ['identities', userId] })
+      setFeedback({ kind: 'success', text: `${label} 연결을 끊었어` })
+    } catch (e) {
+      setFeedback({ kind: 'error', text: errorMessage(e) })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const row = 'flex min-h-[54px] items-center gap-3 px-4 py-3'
+  const smallBtn = 'squish min-h-[36px] shrink-0 rounded-full px-3.5 text-xs font-bold disabled:opacity-50'
+
+  return (
+    <Card className="overflow-hidden">
+      <div className="border-b border-line/70 px-4 py-3">
+        <h2 className="flex items-center gap-1.5 font-serif text-[18px] text-ink">
+          <KeyRound size={17} className="text-primary" /> 로그인 연결
+        </h2>
+        <p className="mt-0.5 text-xs text-ink-sub">구글·카카오를 연결해 두면 그걸로 로그인해도 이 계정으로 들어와</p>
+      </div>
+
+      {identitiesQuery.isPending ? (
+        <div className="px-4 py-4 text-xs text-ink-muted">연결 상태 확인 중…</div>
+      ) : identitiesQuery.isError ? (
+        <div className="flex items-center justify-between gap-2 px-4 py-3 text-xs text-ink-sub">
+          연결 상태를 불러오지 못했어
+          <button
+            type="button"
+            onClick={() => void identitiesQuery.refetch()}
+            className={`${smallBtn} border border-line bg-surface text-ink-sub`}
+          >
+            다시 시도
+          </button>
+        </div>
+      ) : (
+        <div className="divide-y divide-line/70">
+          {emailIdentity && (
+            <div className={row}>
+              <span
+                aria-hidden
+                className="grid size-9 shrink-0 place-items-center rounded-full bg-primary-tint text-base"
+              >
+                ✉️
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-ink">이메일</p>
+                <p className="truncate text-xs text-ink-sub">
+                  {emailIdentity.identity_data?.email ? `${emailIdentity.identity_data.email as string} · ` : ''}연결됨
+                </p>
+              </div>
+            </div>
+          )}
+
+          {shown.map((p) => {
+            const identity = find(p)
+            const email = identity?.identity_data?.email as string | undefined
+            return (
+              <div key={p} className={row}>
+                <span
+                  aria-hidden
+                  className={`grid size-9 shrink-0 place-items-center rounded-full text-sm font-bold ${
+                    p === 'kakao' ? 'bg-[#FEE500] text-[#191919]' : 'border border-line bg-surface text-[#4285F4]'
+                  }`}
+                >
+                  {p === 'kakao' ? 'K' : 'G'}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-bold text-ink">{PROVIDER_LABEL[p]}</p>
+                  <p className="truncate text-xs text-ink-sub">
+                    {identity ? `${email ? `${email} · ` : ''}연결됨` : '연결 안 됨'}
+                  </p>
+                </div>
+                {identity ? (
+                  <button
+                    type="button"
+                    disabled={busy !== null || !canUnlink}
+                    onClick={() => unlink(identity)}
+                    className={`${smallBtn} border border-line bg-surface text-ink-sub`}
+                  >
+                    {busy === `unlink:${p}` ? '끊는 중…' : '연결 끊기'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy !== null || !providers.includes(p)}
+                    onClick={() => link(p)}
+                    className={`${smallBtn} bg-primary text-white shadow-pop`}
+                  >
+                    {busy === `link:${p}` ? '이동 중…' : '연결하기'}
+                  </button>
+                )}
+              </div>
+            )
+          })}
+
+          {shown.length === 0 && <p className="px-4 py-3 text-xs text-ink-muted">지금 켜져 있는 소셜 로그인이 없어</p>}
+          {!canUnlink && identities.some((i) => i.provider !== 'email') && (
+            <p className="px-4 py-2.5 text-[11px] text-ink-muted">로그인 수단이 하나뿐이면 연결을 끊을 수 없어</p>
+          )}
+        </div>
+      )}
+
+      {feedback && (
+        <p
+          role="status"
+          className={`border-t border-line/70 px-4 py-2.5 text-xs font-bold ${
+            feedback.kind === 'success' ? 'text-sage' : 'text-primary-dark'
+          }`}
+        >
+          {feedback.text}
+        </p>
       )}
     </Card>
   )

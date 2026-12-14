@@ -18,7 +18,8 @@ export default function OnboardingPage() {
   if (gate === 'loading') return <LoadingNotice />
   if (gate === 'error') return <ErrorNotice />
   if (gate === 'signedOut') return <Navigate to="/login" replace />
-  if (gate === 'ready' || gate === 'unconfigured') return <Navigate to="/" replace />
+  // 서버 설정이 없을 때(unconfigured)는 바깥 BareLayout 이 SetupNotice 로 먼저 처리한다
+  if (gate === 'ready') return <Navigate to="/" replace />
   return (
     <div className="flex flex-1 flex-col px-5 pt-12 pb-8">
       <p className="flex items-center justify-center gap-1 font-serif text-4xl text-primary">또갈래<span className="text-2xl animate-heartbeat">💗</span></p>

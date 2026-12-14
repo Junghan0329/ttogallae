@@ -78,7 +78,8 @@ export default function LoginPage() {
 
   if (gate === 'ready') return <Navigate to="/" replace />
   if (gate === 'noProfile' || gate === 'noCouple') return <Navigate to="/onboarding" replace />
-  if (gate === 'unconfigured' || gate === 'error') return <Navigate to="/" replace />
+  // 서버 설정이 없을 때(unconfigured)는 바깥 BareLayout 이 SetupNotice 로 먼저 처리한다
+  if (gate === 'error') return <Navigate to="/" replace />
   // 로그인은 됐는데 내 정보를 아직 받는 중: 로그인 폼을 다시 보여주면 "로그인했는데 또 로그인 화면"에 갇힌다
   if (gate === 'loading' && session) return <LoadingNotice />
 

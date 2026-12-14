@@ -2,9 +2,7 @@ import { ImagePlus, Link2, Loader2, MapPin, Search, X } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { LocationPicker } from '../components/MiniMap'
-import { NaverPlaceImport, type PickedNaverPlace } from '../components/NaverPlaceImport'
 import { PhotoImg } from '../components/PhotoImg'
-import { PlaceSearch, type PickedPlace } from '../components/PlaceSearch'
 import {
   draftError,
   draftFromReview,
@@ -17,13 +15,12 @@ import {
 import { EmptyState, PrimaryButton, TopBar } from '../components/ui'
 import { useBlobUrl, useCouple, useSharedPlace, useVisit } from '../hooks/data'
 import { useCurrentPartner } from '../hooks/currentPartner'
-import { usePreferredMapApp } from '../hooks/mapApp'
 import { CATEGORIES, MAX_PHOTOS, MOOD_TAGS, otherPartner } from '../lib/constants'
 import { dayCount } from '../lib/dday'
 import { newId, todayYmd } from '../lib/format'
 import { resizeImage } from '../lib/image'
 import { describeLink, normalizeUrl } from '../lib/links'
-import { orderedMapApps } from '../lib/mapApps'
+import type { PickedPlace } from '../lib/kakao'
 import { sharedPlaceRepository } from '../repositories/sharedPlaceRepository'
 import { visitRepository, type NewPhoto, type PhotoSlot, type VisitInput } from '../repositories/visitRepository'
 import type { CoupleProfile, PlaceCategory, PlaceLink, PlaceVisit, SharedPlace } from '../types'
@@ -63,11 +60,8 @@ export default function VisitFormPage() {
 function VisitForm({ couple, visit, fromShared }: { couple: CoupleProfile; visit?: PlaceVisit; fromShared?: SharedPlace }) {
   const navigate = useNavigate()
   const { me, membership } = useCurrentPartner()
-  const preferredMap = usePreferredMapApp()
   const other = otherPartner(me)
   const isEdit = !!visit
-  const [searching, setSearching] = useState(false)
-  const [importingNaver, setImportingNaver] = useState(false)
   const [pickingLocation, setPickingLocation] = useState(false)
   const [pos, setPos] = useState<{ lat: number; lng: number } | null>(
     visit?.lat != null && visit?.lng != null ? { lat: visit.lat, lng: visit.lng } : null,
@@ -143,34 +137,7 @@ function VisitForm({ couple, visit, fromShared }: { couple: CoupleProfile; visit
     if (placeUrl && !links.some((l) => normalizeUrl(l.url) === placeUrl) && links.length < MAX_LINKS) {
       setLinks((prev) => [...prev, { key: newId(), url: placeUrl, label: '' }])
     }
-    setSearching(false)
-  }
-
-  /** 네이버 지도 공유 텍스트에서 가져온 장소 정보를 채운다 */
-  function applyNaverPicked(p: PickedNaverPlace) {
-    if (p.placeName) setPlaceName(p.placeName.slice(0, 40))
-    if (p.region) setRegion(p.region.slice(0, 20))
-    if (p.address) setAddress(p.address.slice(0, 80))
-    if (p.note && !infoNote.trim()) setInfoNote(p.note.slice(0, 120))
-    // 다른 장소를 가져왔으니 예전 카카오 장소 id 는 버리고, 좌표를 못 찾았으면 예전 핀도 지운다
-    setKakaoPlaceId(undefined)
-    setPos(typeof p.lat === 'number' && typeof p.lng === 'number' ? { lat: p.lat, lng: p.lng } : null)
-    const toAdd = [p.reservationUrl, p.mapUrl]
-      .map((u) => (u ? normalizeUrl(u) : null))
-      .filter((u): u is string => Boolean(u))
-    if (toAdd.length > 0) {
-      setLinks((prev) => {
-        const next = [...prev]
-        for (const u of toAdd) {
-          if (next.length >= MAX_LINKS) break
-          if (!next.some((l) => normalizeUrl(l.url) === u)) {
-            next.push({ key: newId(), url: u, label: '' })
-          }
-        }
-        return next
-      })
-    }
-    setImportingNaver(false)
+    setPickingLocation(false)
   }
 
   function toggleTag(t: string) {
@@ -307,29 +274,6 @@ function VisitForm({ couple, visit, fromShared }: { couple: CoupleProfile; visit
         {/* 기본 정보 */}
         <section className="space-y-3">
           <SectionTitle>어디 다녀왔어?</SectionTitle>
-          <div className="grid grid-cols-2 gap-2">
-            {orderedMapApps(preferredMap).map((app) =>
-              app === 'kakao' ? (
-                <button
-                  key="kakao"
-                  type="button"
-                  onClick={() => setSearching(true)}
-                  className="squish flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl bg-[#FEE500] px-3 py-2.5 text-[13px] font-bold text-[#191919] shadow-card"
-                >
-                  <Search size={15} /> 카카오맵 찾기
-                </button>
-              ) : (
-                <button
-                  key="naver"
-                  type="button"
-                  onClick={() => setImportingNaver(true)}
-                  className="squish flex min-h-[46px] items-center justify-center gap-1.5 rounded-2xl bg-[#03C75A] px-3 py-2.5 text-[13px] font-bold text-white shadow-card"
-                >
-                  <Search size={15} /> 네이버 지도 찾기
-                </button>
-              ),
-            )}
-          </div>
           <input
             value={placeName}
             onChange={(e) => setPlaceName(e.target.value)}
@@ -340,13 +284,16 @@ function VisitForm({ couple, visit, fromShared }: { couple: CoupleProfile; visit
           <div className="flex items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2.5 text-sm">
             <MapPin size={16} className={pos ? 'text-primary' : 'text-ink-muted'} />
             <span className={`min-w-0 flex-1 truncate ${pos ? 'text-ink' : 'text-ink-muted'}`}>
-              {pos ? (kakaoPlaceId ? '카카오맵 위치로 지정됨' : '지도에서 고른 위치') : '지도 위치 없음'}
+              {pos ? (kakaoPlaceId ? '지도에서 찾은 장소로 지정됨' : '지도에서 고른 위치') : '지도에서 장소를 찾아 콕 찍어줘'}
             </span>
             <button
               type="button"
               onClick={() => setPickingLocation(true)}
-              className="shrink-0 rounded-full border border-line px-3 py-1 text-xs font-bold text-ink-sub"
+              className={`squish inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold ${
+                pos ? 'border border-line text-ink-sub' : 'bg-primary text-white shadow-pop'
+              }`}
             >
+              {!pos && <Search size={13} />}
               {pos ? '위치 바꾸기' : '지도에서 고르기'}
             </button>
             {pos && (
@@ -503,19 +450,11 @@ function VisitForm({ couple, visit, fromShared }: { couple: CoupleProfile; visit
           </p>
         </section>
 
-      {searching && (
-        <PlaceSearch initialQuery={placeName} onPick={applyPicked} onClose={() => setSearching(false)} />
-      )}
-      {importingNaver && (
-        <NaverPlaceImport
-          initialQuery={placeName}
-          onPick={applyNaverPicked}
-          onClose={() => setImportingNaver(false)}
-        />
-      )}
       {pickingLocation && (
         <LocationPicker
           initial={pos ?? undefined}
+          initialQuery={placeName}
+          onPickPlace={applyPicked}
           onPick={(p) => {
             setPos(p)
             setKakaoPlaceId(undefined)

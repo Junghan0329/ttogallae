@@ -186,3 +186,45 @@ export async function geocodeAddress(address: string): Promise<{ lat: number; ln
     return null
   }
 }
+
+/** 카카오 장소 검색에서 고른 장소 (기록 폼에 이름·주소·동네·전화·좌표를 채운다) */
+export interface PickedPlace {
+  placeName: string
+  address: string
+  region: string
+  phone?: string
+  lat: number
+  lng: number
+  kakaoPlaceId: string
+  placeUrl: string
+  categoryHint?: PlaceCategory
+}
+
+/** 카카오 장소 검색 결과 → PickedPlace. 좌표가 이상하면 null */
+export function toPickedPlace(item: kakao.maps.services.PlacesSearchResultItem): PickedPlace | null {
+  const lat = Number(item.y)
+  const lng = Number(item.x)
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+  return {
+    placeName: item.place_name,
+    address: item.road_address_name || item.address_name || '',
+    region: deriveRegion(item.address_name, item.road_address_name),
+    phone: item.phone?.trim() || undefined,
+    lat,
+    lng,
+    kakaoPlaceId: item.id,
+    placeUrl: item.place_url,
+    categoryHint: mapKakaoCategory(item.category_group_code, item.category_name),
+  }
+}
+
+/** 검색 결과에 붙은 짧은 카테고리 이름 ('카페', '일식' 등) */
+export function leafCategory(item: kakao.maps.services.PlacesSearchResultItem): string {
+  if (item.category_group_name) return item.category_group_name
+  if (!item.category_name) return ''
+  const parts = item.category_name
+    .split('>')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  return parts[parts.length - 1] ?? ''
+}

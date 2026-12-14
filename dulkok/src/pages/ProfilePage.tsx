@@ -60,6 +60,18 @@ function readLinkError(): Notice | null {
 }
 
 const LINKING_KEY = 'ttogallae.linkingProvider'
+const OPEN_MERGE_KEY = 'ttogallae.openMergeForm'
+
+/** 안내 카드에서 소셜 로그인하러 갔다가 돌아온 경우 한 번만 true (합치기 칸을 맨 위에 펼친다) */
+function takeOpenMergeFlag(): boolean {
+  try {
+    const on = window.sessionStorage.getItem(OPEN_MERGE_KEY) === '1'
+    window.sessionStorage.removeItem(OPEN_MERGE_KEY)
+    return on
+  } catch {
+    return false
+  }
+}
 
 function rememberLinkingProvider(provider: OAuthProvider) {
   try {
@@ -94,6 +106,11 @@ function AccountMergeOffer({ provider, onClose }: { provider: OAuthProvider; onC
   // 그 소셜 계정(= 따로 생긴 계정)으로 로그인하러 간다. 돌아오면 첫 화면이나 정보 탭에 '이메일 계정으로 합치기' 칸이 있다
   const start = async () => {
     markOAuthStart()
+    try {
+      window.sessionStorage.setItem(OPEN_MERGE_KEY, '1')
+    } catch {
+      /* 못 남겨도 정보 탭 아래 로그인 연결에서 찾을 수 있다 */
+    }
     setBusy(true)
     setError(null)
     try {
@@ -116,7 +133,7 @@ function AccountMergeOffer({ provider, onClose }: { provider: OAuthProvider; onC
       <p className="text-sm font-bold text-ink">이 {label} 계정으로 만든 또갈래 계정이 따로 있어</p>
       <p className="text-xs leading-relaxed text-ink-sub">
         예전에 {label}로 로그인하면서 계정이 하나 더 생긴 거야. 아래 버튼으로 그 {label} 계정에 로그인한 다음,
-        '이미 이메일로 가입했어? 그 계정으로 합치기'에 이 계정의 이메일·비밀번호를 넣으면 하나로 합쳐져.
+        첫 화면이나 정보 탭에 뜨는 '이메일 계정으로 합치기'에 이 계정의 이메일·비밀번호를 넣으면 하나로 합쳐져.
       </p>
       {error && <p className="text-xs font-bold text-primary-dark">{error}</p>}
       <div className="flex gap-2 pt-1">
@@ -163,6 +180,7 @@ export default function ProfilePage() {
   // 처음 그릴 때 읽어서 한국어로 알려 주고, 주소는 바로 깨끗이 정리한다
   // 이미 다른 계정에 붙은 소셜 계정이면 오류 한 줄 대신 아래 합치기 제안 카드가 설명한다
   const [mergeOffer, setMergeOffer] = useState<OAuthProvider | null>(readLinkConflict)
+  const [openMergeForm] = useState(takeOpenMergeFlag) // 안내 카드로 로그인하고 돌아왔으면 합치기 칸을 맨 위에
   const [notice, setNotice] = useState<Notice | null>(() => (mergeOffer ? null : readLinkError()))
   useEffect(() => {
     if (!readLinkError()) return
@@ -304,6 +322,7 @@ export default function ProfilePage() {
           </div>
         )}
         {mergeOffer && <AccountMergeOffer provider={mergeOffer} onClose={() => setMergeOffer(null)} />}
+        {openMergeForm && <AccountMergeForm defaultOpen />}
 
         {/* 1. 커플 배너 카드 (CoupleHearts + HeartBurst) */}
         <Card className="relative overflow-hidden bg-gradient-to-br from-primary-tint via-surface to-sage-tint p-5">
@@ -559,7 +578,7 @@ export default function ProfilePage() {
 
         <NotificationSetting userId={me?.userId} />
 
-        <LoginLinkSetting userId={me?.userId} />
+        <LoginLinkSetting userId={me?.userId} hideMergeForm={openMergeForm} />
 
         {/* 5. 계정 · 데이터 관리 */}
         <Card className="overflow-hidden">
@@ -910,7 +929,7 @@ function PasswordSetupRow({
 }
 
 /** 로그인 연결: 이메일로 가입한 뒤 구글·카카오 계정을 붙이거나 떼기 (어느 쪽으로 로그인해도 같은 계정) */
-function LoginLinkSetting({ userId }: { userId?: string }) {
+function LoginLinkSetting({ userId, hideMergeForm = false }: { userId?: string; hideMergeForm?: boolean }) {
   const qc = useQueryClient()
   const [busy, setBusy] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<Notice | null>(null)
@@ -1101,7 +1120,7 @@ function LoginLinkSetting({ userId }: { userId?: string }) {
             <p className="px-4 py-2.5 text-[11px] text-ink-muted">로그인 수단이 하나뿐이면 연결을 끊을 수 없어</p>
           )}
           {/* 소셜로만 들어온 계정이면: 원래 이메일 계정으로 합치기 (이메일 계정이면 안 보인다) */}
-          <AccountMergeForm className="mx-3 my-3" />
+          {!hideMergeForm && <AccountMergeForm className="mx-3 my-3" />}
         </div>
       )}
 

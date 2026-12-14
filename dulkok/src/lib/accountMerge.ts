@@ -60,13 +60,14 @@ export async function mergeIntoEmailAccount(
     throw e
   }
 
-  // 지금 계정은 지워졌다 → 이 기기의 세션을 이메일 계정 것으로 바꾼다 (로그인 유지 설정에 맞는 저장소로 들어간다)
-  await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined)
+  // 지금 계정은 지워졌다 → 이 기기의 세션을 이메일 계정 것으로 바로 덮어쓴다 (로그인 유지 설정에 맞는 저장소로 들어간다).
+  // 먼저 로그아웃하면 로그인 화면으로 튕겼다가 돌아오므로 하지 않는다
   const { error: setError } = await supabase.auth.setSession({
     access_token: keeper.access_token,
     refresh_token: keeper.refresh_token,
   })
   if (setError) {
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined) // 지워진 계정 세션은 이 기기에서 치운다
     return { linked: false, reason: '합쳤어! 이메일 계정으로 다시 로그인한 다음 정보 → 로그인 연결에서 연결해줘' }
   }
 

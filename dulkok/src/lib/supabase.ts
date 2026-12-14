@@ -79,7 +79,7 @@ export function createEphemeralClient(): SupabaseClient {
       persistSession: false,
       autoRefreshToken: false,
       detectSessionInUrl: false,
-      storageKey: 'ttogallae-ephemeral',
+      storageKey: `ttogallae-ephemeral-${crypto.randomUUID()}`, // 다시 시도할 때 같은 이름 경고가 나지 않게
     },
     global: { fetch: (input, init) => fetchWithTimeout(input, init) },
   })

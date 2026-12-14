@@ -6,7 +6,7 @@ import { useSharedPlacesQuery, useVisits } from '../hooks/data'
 import { usePreferredMapApp } from '../hooks/mapApp'
 import { CATEGORY_MAP } from '../lib/constants'
 import { describeLink, findReservationLink } from '../lib/links'
-import { MAP_APPS, placeUrl } from '../lib/mapApps'
+import { MAP_APPS, placeUrl, sharedPlaceMapLabel, sharedPlaceMapUrl } from '../lib/mapApps'
 import {
   applyFilter,
   buildCandidates,
@@ -263,19 +263,10 @@ function WinnerActions({ winner }: { winner: RouletteCandidate }) {
     winner.kind === 'shared' ? winner.item.reservationUrl : findReservationLink(winner.visit.links)?.url
   const resInfo = reservation ? describeLink(reservation) : null
   const mapHref =
-    winner.kind === 'shared'
-      ? winner.item.mapUrl ||
-        placeUrl(preferredMap, {
-          placeName: winner.placeName,
-          region: winner.region,
-          lat: undefined,
-          lng: undefined,
-          kakaoPlaceId: undefined,
-        })
-      : placeUrl(preferredMap, winner.visit)
+    winner.kind === 'shared' ? sharedPlaceMapUrl(preferredMap, winner.item) : placeUrl(preferredMap, winner.visit)
   const mapLabel =
-    winner.kind === 'shared' && winner.item.mapUrl
-      ? '🗺️ 지도 열기'
+    winner.kind === 'shared'
+      ? sharedPlaceMapLabel(preferredMap, winner.item)
       : `${MAP_APPS[preferredMap].emoji} ${MAP_APPS[preferredMap].label}`
 
   return (

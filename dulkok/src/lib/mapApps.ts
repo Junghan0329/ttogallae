@@ -28,8 +28,9 @@ export function naverMapUrl(query: string): string {
   return `https://map.naver.com/p/search/${encodeURIComponent(query)}`
 }
 
-export type PlaceRef = Pick<PlaceVisit, 'placeName' | 'region' | 'lat' | 'lng' | 'kakaoPlaceId'> &
-  Partial<Pick<PlaceVisit, 'links'>>
+/** 지도 링크를 만들 장소. 좌표·카카오 장소 id·붙여 둔 링크는 없어도 된다 (공유받은 장소는 이름·동네뿐) */
+export type PlaceRef = Pick<PlaceVisit, 'placeName' | 'region'> &
+  Partial<Pick<PlaceVisit, 'lat' | 'lng' | 'kakaoPlaceId' | 'links'>>
 
 function hostOf(url: string): string | null {
   const normalized = normalizeUrl(url)
@@ -82,6 +83,16 @@ export function placeUrl(app: MapApp, place: PlaceRef): string {
     return kakaoMapUrl(mapQuery(place))
   }
   return naverMapUrl(mapQuery(place))
+}
+
+/** 공유받은 장소: 공유할 때 딸려 온 지도 링크가 있으면 그걸, 없으면 선호 지도 앱에서 '동네 + 이름'으로 검색 */
+export function sharedPlaceMapUrl(app: MapApp, place: { mapUrl?: string; placeName: string; region: string }): string {
+  return place.mapUrl || placeUrl(app, { placeName: place.placeName, region: place.region.trim() })
+}
+
+/** 위 링크 버튼에 붙일 이름 */
+export function sharedPlaceMapLabel(app: MapApp, place: { mapUrl?: string }): string {
+  return place.mapUrl ? '🗺️ 지도 열기' : `${MAP_APPS[app].emoji} ${MAP_APPS[app].label}`
 }
 
 /** 선호 앱을 앞에 둔 순서 */

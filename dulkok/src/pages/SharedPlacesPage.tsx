@@ -9,7 +9,7 @@ import { downloadCalendarAlarm } from '../lib/calendarAlarm'
 import { PARTNER_THEME } from '../lib/constants'
 import { formatShortDateTime, withGa } from '../lib/format'
 import { describeLink } from '../lib/links'
-import { MAP_APPS, placeUrl } from '../lib/mapApps'
+import { sharedPlaceMapLabel, sharedPlaceMapUrl } from '../lib/mapApps'
 import { parseKoreanOpenTime, toDateTimeLocalValue } from '../lib/sharedText'
 import { sharedPlaceRepository } from '../repositories/sharedPlaceRepository'
 import type { CoupleProfile, PartnerId, SharedPlace } from '../types'
@@ -234,15 +234,7 @@ function SharedPlaceCard({
   })
   const [deleting, setDeleting] = useState(false)
 
-  const mapHref =
-    item.mapUrl ||
-    placeUrl(preferredMap, {
-      placeName: item.placeName,
-      region: item.region,
-      lat: undefined,
-      lng: undefined,
-      kakaoPlaceId: undefined,
-    })
+  const mapHref = sharedPlaceMapUrl(preferredMap, item)
 
   function handleCalendarClick() {
     if (item.openAt) {
@@ -379,7 +371,7 @@ function SharedPlaceCard({
           rel="noopener noreferrer"
           className="squish inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded-full border border-line bg-paper px-3 text-xs font-bold text-ink"
         >
-          {item.mapUrl ? '🗺️ 지도 열기' : `${MAP_APPS[preferredMap].emoji} ${MAP_APPS[preferredMap].label}`}
+          {sharedPlaceMapLabel(preferredMap, item)}
           <ExternalLink size={11} />
         </a>
 

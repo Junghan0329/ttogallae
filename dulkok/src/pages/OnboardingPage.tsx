@@ -3,10 +3,9 @@ import { format, subDays } from 'date-fns'
 import { useState } from 'react'
 import { Navigate } from 'react-router'
 import { ErrorNotice, LoadingNotice } from '../components/AppLayout'
-import { PrimaryButton } from '../components/ui'
+import { EmojiPicker, PrimaryButton } from '../components/ui'
 import { signOut } from '../hooks/auth'
 import { useGate, useMe } from '../hooks/data'
-import { AVATAR_EMOJIS } from '../lib/constants'
 import { dayCount } from '../lib/dday'
 import { todayYmd } from '../lib/format'
 import { clearInvite, pendingInvite } from '../lib/invite'
@@ -86,19 +85,8 @@ function ProfileStep() {
             className="min-w-0 flex-1 border-b-2 border-line bg-transparent py-1.5 text-lg font-bold outline-none focus:border-ink-muted"
           />
         </div>
-        <div className="mt-4 grid grid-cols-6 gap-1">
-          {AVATAR_EMOJIS.map((e) => (
-            <button
-              key={e}
-              type="button"
-              onClick={() => setEmoji(e)}
-              className={`squish grid aspect-square place-items-center rounded-full text-2xl transition-colors ${
-                emoji === e ? 'bg-primary-tint ring-2 ring-primary' : 'hover:bg-line/50'
-              }`}
-            >
-              {e}
-            </button>
-          ))}
+        <div className="mt-4">
+          <EmojiPicker value={emoji} onChange={setEmoji} variant="round" />
         </div>
       </div>
       {error && <p className="mt-3 text-center text-[13px] font-medium text-primary-dark">{error}</p>}

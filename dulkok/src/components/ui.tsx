@@ -1,9 +1,9 @@
 import { ChevronLeft } from 'lucide-react'
 import { useEffect, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
-import { PARTNER_THEME, REVISIT_MAP } from '../lib/constants'
+import { AVATAR_EMOJIS, PARTNER_THEME, REVISIT_MAP } from '../lib/constants'
 import { getMatchBadge } from '../lib/match'
-import type { Partner, PlaceVisit, RevisitIntent } from '../types'
+import type { Partner, PartnerId, PlaceVisit, RevisitIntent } from '../types'
 
 /** 화면 상단 바. back=true면 뒤로가기 버튼 */
 export function TopBar({ title, back, right }: { title?: ReactNode; back?: boolean; right?: ReactNode }) {
@@ -102,6 +102,53 @@ export function CoupleHearts({ a, b, size = 40 }: { a: Partner; b: Partner; size
       </span>
       <PartnerAvatar partner={b} size={size} />
     </span>
+  )
+}
+
+/**
+ * 내 이모지 고르기 6칸 격자 (정보 탭·온보딩 공용).
+ * card = 둥근 네모 + 커플 색 테두리(정보 탭), round = 동그라미(온보딩). 둘 다 화면 읽기용 이름·눌림 상태를 단다.
+ */
+export function EmojiPicker({
+  value,
+  onChange,
+  variant = 'card',
+  partner = 'partner_a',
+}: {
+  value: string
+  onChange: (emoji: string) => void
+  variant?: 'card' | 'round'
+  partner?: PartnerId
+}) {
+  const theme = PARTNER_THEME[partner]
+  return (
+    <div className={`grid grid-cols-6 ${variant === 'card' ? 'gap-1.5' : 'gap-1'}`}>
+      {AVATAR_EMOJIS.map((emoji) => {
+        const active = emoji === value
+        const look =
+          variant === 'card'
+            ? `h-10 rounded-2xl border text-xl ${
+                active
+                  ? `${theme.border} ${theme.tint} ring-2 ${theme.ring}`
+                  : 'border-line bg-paper/70 hover:border-primary-soft'
+              }`
+            : `aspect-square rounded-full text-2xl transition-colors ${
+                active ? 'bg-primary-tint ring-2 ring-primary' : 'hover:bg-line/50'
+              }`
+        return (
+          <button
+            key={emoji}
+            type="button"
+            onClick={() => onChange(emoji)}
+            aria-label={`${emoji} 선택`}
+            aria-pressed={active}
+            className={`squish grid place-items-center ${look}`}
+          >
+            {emoji}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 

@@ -4,7 +4,7 @@ import { format } from 'date-fns'
 import { Bell, CalendarHeart, Check, Download, KeyRound, Link2, LogOut, Pencil, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import { Card, CoupleHearts, HeartBurst, PartnerAvatar, PrimaryButton, TopBar } from '../components/ui'
+import { Card, CoupleHearts, EmojiPicker, HeartBurst, PartnerAvatar, PrimaryButton, TopBar } from '../components/ui'
 import { signOut, useSession } from '../hooks/auth'
 import { useOAuthRelease } from '../hooks/useOAuthRelease'
 import { errorMessage, fetchEnabledOAuthProviders, isDemo, supabase, type OAuthProvider } from '../lib/supabase'
@@ -12,7 +12,7 @@ import { setPreferredMapApp, usePreferredMapApp } from '../hooks/mapApp'
 import { useCouple, useMe, useVisits } from '../hooks/data'
 import { setSecretReviewEnabled, useSecretReviewEnabled, useVisitMasker } from '../hooks/secretReview'
 import { useCurrentPartner } from '../hooks/currentPartner'
-import { AVATAR_EMOJIS, CATEGORY_MAP, PARTNER_IDS, PARTNER_THEME } from '../lib/constants'
+import { CATEGORY_MAP, PARTNER_IDS, PARTNER_THEME } from '../lib/constants'
 import { dayCount, ddayLabel, upcomingAnniversaries } from '../lib/dday'
 import { formatDate, formatRating, todayYmd } from '../lib/format'
 import { appUrl } from '../lib/invite'
@@ -187,37 +187,6 @@ export default function ProfilePage() {
   const partnerA = couple.partners.partner_a
   const partnerB = couple.partners.partner_b
 
-  const renderEmojiPicker = (
-    pid: PartnerId,
-    selected: string,
-    onSelect: (emoji: string) => void,
-  ) => {
-    const theme = PARTNER_THEME[pid]
-    return (
-      <div className="grid grid-cols-6 gap-1.5">
-        {AVATAR_EMOJIS.map((emoji) => {
-          const active = emoji === selected
-          return (
-            <button
-              key={emoji}
-              type="button"
-              onClick={() => onSelect(emoji)}
-              aria-label={`${emoji} 선택`}
-              aria-pressed={active}
-              className={`squish grid h-10 place-items-center rounded-2xl border text-xl ${
-                active
-                  ? `${theme.border} ${theme.tint} ring-2 ${theme.ring}`
-                  : 'border-line bg-paper/70 hover:border-primary-soft'
-              }`}
-            >
-              {emoji}
-            </button>
-          )
-        })}
-      </div>
-    )
-  }
-
   return (
     <>
       <TopBar title="정보" />
@@ -315,7 +284,7 @@ export default function ProfilePage() {
                   placeholder="내 애칭"
                   className="min-h-[44px] w-full rounded-full border border-line bg-paper px-4 text-sm font-medium text-ink outline-none focus:border-primary-soft focus:ring-4 focus:ring-primary-tint"
                 />
-                {renderEmojiPicker(mySlot, myEmoji, setMyEmoji)}
+                <EmojiPicker value={myEmoji} onChange={setMyEmoji} partner={mySlot} />
               </div>
 
               <div className="space-y-1.5">

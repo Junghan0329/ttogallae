@@ -62,6 +62,7 @@ export interface PlaceVisit {
   phone?: string // 매장 전화번호 (사용자가 입력한 그대로)
   links?: PlaceLink[] // 예약·인스타·홈페이지 등 (최대 5개)
   infoNote?: string // 예약 팁 메모 (예: "매달 1일 10시 예약 오픈")
+  cost?: number // 이 데이트에 쓴 돈 (원, 선택). 같은 날 기록끼리 캘린더에서 합친다
   lat?: number // 위도 (지도 핀)
   lng?: number // 경도
   kakaoPlaceId?: string // 카카오 장소 검색으로 고른 경우 장소 id

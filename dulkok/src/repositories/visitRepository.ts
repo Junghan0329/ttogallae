@@ -26,6 +26,7 @@ export type VisitInput = Pick<
   | 'phone'
   | 'links'
   | 'infoNote'
+  | 'cost'
   | 'lat'
   | 'lng'
   | 'kakaoPlaceId'
@@ -58,6 +59,7 @@ interface VisitRow {
   phone: string | null
   links: PlaceLink[] | null
   info_note: string | null
+  cost: number | null
   lat: number | null
   lng: number | null
   kakao_place_id: string | null
@@ -79,7 +81,7 @@ interface VisitRow {
 }
 
 const VISIT_SELECT =
-  'id, couple_id, place_name, region, address, phone, links, info_note, lat, lng, kakao_place_id, category, visit_date, tags, created_by_slot, created_at, updated_at, photos(id, storage_path, sort_order), reviews(slot, rating, revisit_intent, comment, highlight, updated_at)'
+  'id, couple_id, place_name, region, address, phone, links, info_note, cost, lat, lng, kakao_place_id, category, visit_date, tags, created_by_slot, created_at, updated_at, photos(id, storage_path, sort_order), reviews(slot, rating, revisit_intent, comment, highlight, updated_at)'
 
 function toVisit(r: VisitRow): PlaceVisit {
   const reviews: PlaceVisit['reviews'] = {}
@@ -102,6 +104,7 @@ function toVisit(r: VisitRow): PlaceVisit {
     phone: r.phone ?? undefined,
     links: r.links?.length ? r.links : undefined,
     infoNote: r.info_note ?? undefined,
+    cost: r.cost ?? undefined,
     lat: r.lat ?? undefined,
     lng: r.lng ?? undefined,
     kakaoPlaceId: r.kakao_place_id ?? undefined,
@@ -128,6 +131,7 @@ function toRow(input: VisitInput) {
     phone: input.phone?.trim() || null,
     links,
     info_note: input.infoNote?.trim() || null,
+    cost: typeof input.cost === 'number' && input.cost >= 0 ? Math.round(input.cost) : null,
     lat: input.lat ?? null,
     lng: input.lng ?? null,
     kakao_place_id: input.kakaoPlaceId ?? null,

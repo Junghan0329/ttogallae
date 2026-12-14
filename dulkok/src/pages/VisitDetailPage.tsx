@@ -31,7 +31,7 @@ import { useVisitMasker } from '../hooks/secretReview'
 import { CATEGORY_MAP, PARTNER_IDS, PARTNER_THEME } from '../lib/constants'
 import { anniversaryLabel, visitDayLabel } from '../lib/dday'
 import { differenceInCalendarDays, parseISO } from 'date-fns'
-import { formatDate, todayYmd } from '../lib/format'
+import { formatDate, formatWon, todayYmd } from '../lib/format'
 import { averageRating, type MaskedVisit } from '../lib/match'
 import { visitRepository } from '../repositories/visitRepository'
 import type { CoupleProfile, PartnerId } from '../types'
@@ -146,6 +146,11 @@ function VisitDetailBody({ id }: { id?: string }) {
           <p className="mt-3 font-serif text-[16px] text-primary tabular">
             {formatDate(visit.visitDate)} · {visitDayLabel(couple.anniversaryDate, visit.visitDate)}
           </p>
+          {typeof visit.cost === 'number' && (
+            <p className="mt-1 text-[13px] font-bold text-ink-sub tabular">
+              <span aria-hidden>💸</span> 데이트 비용 {formatWon(visit.cost)}
+            </p>
+          )}
           {anniv && (
             <span className="mt-2 inline-block -rotate-2 rounded-full bg-amber px-2.5 py-1 text-xs font-bold shadow-sm">
               🎂 {anniv} 기념일 데이트

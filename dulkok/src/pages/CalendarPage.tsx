@@ -22,7 +22,7 @@ import { VisitCard } from '../components/VisitCard'
 import { useCouple, useVisits } from '../hooks/data'
 import { CATEGORY_MAP } from '../lib/constants'
 import { dayCount } from '../lib/dday'
-import { formatDateKo, todayYmd } from '../lib/format'
+import { formatDateKo, formatWon, sumCost, todayYmd } from '../lib/format'
 import type { PlaceVisit } from '../types'
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const
@@ -67,17 +67,16 @@ export default function CalendarPage() {
   const monthKey = format(month, 'yyyy-MM')
   const isCurrentMonth = isSameMonth(month, currentMonthStart)
 
-  const { monthVisitCount, monthPhotoCount } = useMemo(() => {
-    if (!visits) return { monthVisitCount: 0, monthPhotoCount: 0 }
+  const { monthVisitCount, monthPhotoCount, monthCost } = useMemo(() => {
+    if (!visits) return { monthVisitCount: 0, monthPhotoCount: 0, monthCost: null }
     let count = 0
     let photos = 0
-    for (const v of visits) {
-      if (v.visitDate.startsWith(monthKey)) {
-        count += 1
-        photos += v.photoIds.length
-      }
+    const inMonth = visits.filter((v) => v.visitDate.startsWith(monthKey))
+    for (const v of inMonth) {
+      count += 1
+      photos += v.photoIds.length
     }
-    return { monthVisitCount: count, monthPhotoCount: photos }
+    return { monthVisitCount: count, monthPhotoCount: photos, monthCost: sumCost(inMonth) }
   }, [visits, monthKey])
 
   const calendarDays = useMemo(() => {
@@ -87,6 +86,8 @@ export default function CalendarPage() {
   }, [month])
 
   const selectedVisits = selectedDate ? (visitsByDate.get(selectedDate) ?? []) : []
+  // 비용을 적은 기록이 하나라도 있을 때만 합계를 보여준다
+  const selectedCost = sumCost(selectedVisits)
 
   const handleMoveMonth = (delta: number) => {
     setMonth((prev) => (delta < 0 ? subMonths(prev, 1) : addMonths(prev, 1)))
@@ -148,6 +149,12 @@ export default function CalendarPage() {
                 <strong className="font-serif text-sm text-sage">{monthPhotoCount}</strong>장{' '}
                 <span aria-hidden>🍓</span>
               </p>
+              {monthCost !== null && (
+                <p className="mt-0.5 text-xs font-medium text-ink-sub tabular">
+                  <span aria-hidden>💸</span> 이번 달 데이트 비용{' '}
+                  <strong className="font-serif text-sm text-amber-dark">{formatWon(monthCost)}</strong>
+                </p>
+              )}
             </div>
 
             <div className="flex items-center gap-1">
@@ -315,6 +322,15 @@ export default function CalendarPage() {
               )}
             </div>
 
+            {selectedCost !== null && (
+              <div className="flex items-center justify-between rounded-2xl bg-amber-tint px-3.5 py-2.5 text-sm">
+                <span className="font-bold text-amber-dark">
+                  <span aria-hidden>💸</span> 이날 데이트 비용
+                  {selectedVisits.length > 1 ? ` (${selectedVisits.length}곳 합계)` : ''}
+                </span>
+                <strong className="font-serif text-[17px] text-amber-dark tabular">{formatWon(selectedCost)}</strong>
+              </div>
+            )}
             {selectedVisits.length > 0 ? (
               <div className="space-y-2.5">
                 {selectedVisits.map((visit) => (

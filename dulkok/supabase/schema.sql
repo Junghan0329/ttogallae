@@ -49,6 +49,7 @@ create table if not exists public.visits (
   links jsonb not null default '[]'::jsonb
     check (case when jsonb_typeof(links) = 'array' then jsonb_array_length(links) <= 5 else false end),
   info_note text check (char_length(info_note) <= 120),
+  cost integer check (cost between 0 and 100000000),
   lat double precision check (lat between -90 and 90),
   lng double precision check (lng between -180 and 180),
   kakao_place_id text,
@@ -123,6 +124,8 @@ create table if not exists public.shared_places (
   updated_at timestamptz not null default now()
 );
 create index if not exists shared_places_couple_created_idx on public.shared_places (couple_id, created_at desc);
+-- 데이트 비용 (원, 선택). 이미 만든 DB 에는 이 한 줄로 칸만 추가 (기존 기록은 빈 값)
+alter table public.visits add column if not exists cost integer check (cost between 0 and 100000000);
 -- 잠금화면 푸시를 이미 보냈는지 (send-push 가 한 번만 보내게). 클라이언트는 못 고친다 (아래 컬럼 단위 grant)
 alter table public.shared_places add column if not exists push_sent_at timestamptz;
 -- 링크는 http(s) 만. API 로 직접 넣어도 intent: / javascript: 같은 값이 저장되지 않게

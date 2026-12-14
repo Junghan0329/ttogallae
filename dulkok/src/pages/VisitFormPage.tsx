@@ -17,7 +17,7 @@ import { useBlobUrl, useCouple, useSharedPlace, useVisit } from '../hooks/data'
 import { useCurrentPartner } from '../hooks/currentPartner'
 import { CATEGORIES, MAX_PHOTOS, MOOD_TAGS, otherPartner } from '../lib/constants'
 import { dayCount } from '../lib/dday'
-import { newId, todayYmd } from '../lib/format'
+import { newId, parseWon, todayYmd } from '../lib/format'
 import { resizeImage } from '../lib/image'
 import { describeLink, normalizeUrl } from '../lib/links'
 import type { PickedPlace } from '../lib/kakao'
@@ -75,6 +75,8 @@ function VisitForm({ couple, visit, fromShared }: { couple: CoupleProfile; visit
   const [placeName, setPlaceName] = useState(visit?.placeName ?? fromShared?.placeName.slice(0, 40) ?? '')
   const [region, setRegion] = useState(visit?.region ?? fromShared?.region.slice(0, 20) ?? '')
   const [visitDate, setVisitDate] = useState(visit?.visitDate ?? todayYmd())
+  // 데이트 비용 (선택). 입력칸에는 '45,000' 처럼 쉼표를 넣어 보여준다
+  const [costText, setCostText] = useState(typeof visit?.cost === 'number' ? visit.cost.toLocaleString('ko-KR') : '')
   const [category, setCategory] = useState<PlaceCategory | null>(visit?.category ?? null)
   const [address, setAddress] = useState(visit?.address ?? fromShared?.address?.slice(0, 80) ?? '')
   const [phone, setPhone] = useState(visit?.phone ?? '')
@@ -184,6 +186,7 @@ function VisitForm({ couple, visit, fromShared }: { couple: CoupleProfile; visit
       kakaoPlaceId: pos ? kakaoPlaceId : undefined,
       category,
       visitDate,
+      cost: parseWon(costText),
       tags,
       myReview,
     }
@@ -328,6 +331,25 @@ function VisitForm({ couple, visit, fromShared }: { couple: CoupleProfile; visit
           </div>
           {days !== null && days >= 1 && (
             <p className="font-serif text-[13px] text-primary">💕 만난 지 {days}일째 되는 날이었어</p>
+          )}
+          <label className="flex items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2.5 text-sm focus-within:border-primary-soft focus-within:ring-4 focus-within:ring-primary-tint">
+            <span aria-hidden>💸</span>
+            <span className="shrink-0 font-bold text-ink-sub">데이트 비용</span>
+            <input
+              inputMode="numeric"
+              value={costText}
+              onChange={(e) => {
+                const n = parseWon(e.target.value)
+                setCostText(n === undefined ? '' : n.toLocaleString('ko-KR'))
+              }}
+              placeholder="선택 · 예: 45,000"
+              aria-label="데이트 비용 (원)"
+              className="min-w-0 flex-1 bg-transparent text-right font-bold outline-none placeholder:font-normal placeholder:text-ink-muted tabular"
+            />
+            <span className="shrink-0 text-ink-sub">원</span>
+          </label>
+          {parseWon(costText) === 0 && (
+            <p className="px-1 text-xs text-ink-muted">0원으로 적으면 "공짜 데이트"로 합계에 들어가</p>
           )}
           <div className="grid grid-cols-4 gap-1.5">
             {CATEGORIES.map((c) => (

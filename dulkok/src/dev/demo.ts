@@ -72,6 +72,7 @@ const visits: PlaceVisit[] = [
     tags: ['분위기맛집', '사진맛집'],
     photoIds: ['p1', 'p2'],
     links: [{ url: 'https://booking.naver.com/', label: '네이버 예약' }],
+    cost: 23000,
     reviews: {
       partner_a: { partnerId: 'partner_a', rating: 5, revisitIntent: 'yes', comment: '딸기 라떼 진짜 맛있었어 🍓', highlight: '딸기 라떼', updatedAt: iso(1) },
       partner_b: { partnerId: 'partner_b', rating: 4.5, revisitIntent: 'yes', comment: '창가 자리 햇살 최고', updatedAt: iso(1) },
@@ -132,6 +133,7 @@ const visits: PlaceVisit[] = [
     lng: 126.5978,
     tags: ['야경'],
     photoIds: ['p6'],
+    cost: 86000,
     reviews: {
       partner_a: { partnerId: 'partner_a', rating: 5, revisitIntent: 'yes', comment: '100일 데이트 💯', updatedAt: iso(99) },
       partner_b: { partnerId: 'partner_b', rating: 5, revisitIntent: 'yes', comment: '바이킹 또 타자', updatedAt: iso(99) },

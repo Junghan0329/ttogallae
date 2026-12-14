@@ -1,4 +1,5 @@
-import { isDemo, isSupabaseConfigured, supabase } from './supabase'
+// 미리보기 모드(isDemo)는 서버 설정이 없을 때만 켜지므로, 서버로 보내는 곳은 isSupabaseConfigured 하나만 보면 된다
+import { isSupabaseConfigured, supabase } from './supabase'
 import type { Membership } from '../types'
 
 const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY?.trim() || ''
@@ -121,7 +122,7 @@ export async function enableDeviceNotifications(
   setDeviceNotifyOn(true)
 
   let pushSubscribed = false
-  if (VAPID_PUBLIC_KEY && 'serviceWorker' in navigator && 'PushManager' in window && isSupabaseConfigured && !isDemo) {
+  if (VAPID_PUBLIC_KEY && 'serviceWorker' in navigator && 'PushManager' in window && isSupabaseConfigured) {
     const reg =
       (await navigator.serviceWorker.getRegistration(import.meta.env.BASE_URL)) ??
       (await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }))
@@ -171,7 +172,7 @@ export async function disableDeviceNotifications(userId: string): Promise<void> 
     if (sub) {
       const endpoint = sub.endpoint
       await sub.unsubscribe().catch(() => undefined)
-      if (isSupabaseConfigured && !isDemo) {
+      if (isSupabaseConfigured) {
         await supabase.from('push_subscriptions').delete().eq('user_id', userId).eq('endpoint', endpoint)
       }
     }
@@ -217,6 +218,6 @@ export async function showLocalNotification(
 
 /** 3순위 Web Push Edge Function 이 배포돼 있을 때 짝꿍에게 원격 푸시 발송 (미배포 시 조용히 무시) */
 export function triggerRemotePush(sharedPlaceId: string) {
-  if (!VAPID_PUBLIC_KEY || !isSupabaseConfigured || isDemo) return
+  if (!VAPID_PUBLIC_KEY || !isSupabaseConfigured) return
   void supabase.functions.invoke('send-push', { body: { sharedPlaceId } }).catch(() => undefined)
 }

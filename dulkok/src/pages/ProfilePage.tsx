@@ -155,10 +155,16 @@ export default function ProfilePage() {
   // 소셜 계정 연결에 실패하고 돌아오면 Supabase 가 주소 뒤에 #error=… 만 붙여 두고 알려주지 않는다.
   // 처음 그릴 때 읽어서 한국어로 알려 주고, 주소는 바로 깨끗이 정리한다
   // 이미 다른 계정에 붙은 소셜 계정이면 오류 한 줄 대신 아래 합치기 제안 카드가 설명한다
-  const [notice, setNotice] = useState<Notice | null>(() => (readLinkConflict() ? null : readLinkError()))
   const [mergeOffer, setMergeOffer] = useState<OAuthProvider | null>(readLinkConflict)
+  const [notice, setNotice] = useState<Notice | null>(() => (mergeOffer ? null : readLinkError()))
   useEffect(() => {
-    if (readLinkError()) window.history.replaceState(window.history.state, '', window.location.pathname)
+    if (!readLinkError()) return
+    window.history.replaceState(window.history.state, '', window.location.pathname)
+    try {
+      window.localStorage.removeItem(LINKING_KEY) // 결과를 읽었으니 기억해 둔 공급자는 필요 없다
+    } catch {
+      /* 무시 */
+    }
   }, [])
 
   const startEditing = (c: CoupleProfile) => {

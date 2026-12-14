@@ -535,8 +535,13 @@ begin
   if keeper is null then raise exception '합치기 시간이 지났어. 처음부터 다시 해줘'; end if;
   if keeper = old_id then raise exception '같은 계정이라 합칠 게 없어'; end if;
 
-  select m.couple_id into keeper_couple from public.couple_members m where m.user_id = keeper for update;
-  select m.couple_id into old_couple from public.couple_members m where m.user_id = old_id for update;
+  select m.couple_id into keeper_couple from public.couple_members m where m.user_id = keeper;
+  select m.couple_id into old_couple from public.couple_members m where m.user_id = old_id;
+  -- join_couple 과 같이 기록장(couples) 행을 먼저 잠근다. 두 개면 id 순서로 잠가 서로 기다리다 멈추지 않게 한다
+  perform 1 from public.couples c where c.id in (keeper_couple, old_couple) order by c.id for update;
+  -- 잠근 뒤 다시 읽는다 (그사이 짝꿍이 들어왔을 수 있다)
+  select m.couple_id into keeper_couple from public.couple_members m where m.user_id = keeper;
+  select m.couple_id into old_couple from public.couple_members m where m.user_id = old_id;
 
   if old_couple is not null and keeper_couple is not null then
     if old_couple = keeper_couple then
@@ -565,9 +570,14 @@ begin
   update public.shared_places s set created_by = keeper where s.created_by = old_id;
   update public.couples c set created_by = keeper where c.created_by = old_id;
   -- 사진 파일 주인 표시도 넘긴다 (권한은 기록장 폴더 기준이라 표시용). 저장소 버전에 따라 칸이 달라도 합치기는 계속한다
+  -- owner_id(새 칸)와 owner(옛 칸)를 따로 옮긴다: 한쪽 칸이 없어져도 다른 쪽은 옮겨지게
   begin
-    update storage.objects o set owner = keeper, owner_id = keeper::text
-    where o.owner = old_id or o.owner_id = old_id::text;
+    update storage.objects o set owner_id = keeper::text where o.owner_id = old_id::text;
+  exception when others then
+    null;
+  end;
+  begin
+    update storage.objects o set owner = keeper where o.owner = old_id;
   exception when others then
     null;
   end;

@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { clearAccountMergeState } from '../lib/accountMerge'
 import { hasSessionInActiveStorage, isRememberEnabled } from '../lib/authStorage'
 import { disableDeviceNotifications } from '../lib/notifications'
 import { queryClient } from '../lib/queryClient'
@@ -52,6 +53,7 @@ export async function signOut() {
   // 이 기기의 푸시 구독을 먼저 지운다. 안 그러면 같은 폰에서 다른 계정으로 바꿔도
   // 이전 계정 짝꿍의 알림이 계속 오고, 새 계정은 같은 endpoint 행을 못 덮어써서 알림 켜기가 실패한다
   // 인터넷이 불안정해도 로그아웃이 오래 멈추지 않게 최대 2.5초만 기다린다
+  clearAccountMergeState() // 하다 만 계정 합치기를 같은 기기의 다음 사람이 이어받지 않게
   const cleanup = (async () => {
     const userId = (await supabase.auth.getSession()).data.session?.user.id
     if (userId) await disableDeviceNotifications(userId)

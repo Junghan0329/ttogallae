@@ -88,12 +88,15 @@ function AccountMergeOffer({ provider, onClose }: { provider: OAuthProvider; onC
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const label = PROVIDER_LABEL[provider]
+  // 구글·카카오 화면에서 뒤로 돌아오면 "이동 중…" 버튼을 푼다
+  const markOAuthStart = useOAuthRelease(() => setBusy(false))
 
   const start = async () => {
     const ok = window.confirm(
       `${label}로 잠깐 로그인해서 그쪽 또갈래 계정을 이 계정으로 합칠게. 그쪽 기록은 이 계정으로 옮겨지고 그 계정은 지워져. 계속할까?`,
     )
     if (!ok) return
+    markOAuthStart()
     setBusy(true)
     setError(null)
     try {

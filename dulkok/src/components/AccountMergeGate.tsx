@@ -52,7 +52,9 @@ export function AccountMergeGate() {
   }, [alreadyLinked])
 
   const confirmFor =
-    user && pending && !keeperBack && providers.includes(pending.provider) && step === 'idle' ? pending : null
+    user && pending && user.id !== pending.keeperId && providers.includes(pending.provider) && step === 'idle'
+      ? pending
+      : null
   const linkFor = user && linkAfter && user.id === linkAfter.keeperId && !alreadyLinked ? linkAfter : null
   const open = step === 'working' || step === 'merged' || !!confirmFor || !!linkFor
 
@@ -127,7 +129,10 @@ export function AccountMergeGate() {
     const p = confirmFor
     const label = LABEL[p.provider]
     // 이 계정에 다른 로그인 수단도 있으면 같이 없어진다는 걸 알려 준다
-    const others = (user?.identities ?? []).map((i) => i.provider).filter((x) => x !== p.provider)
+    // 비밀번호를 나중에 붙인 계정은 identities 에 안 보이고 providers 에만 있을 수 있어서 둘 다 본다
+    const others = [...new Set([...(user?.identities ?? []).map((i) => i.provider), ...providers])].filter(
+      (x) => x !== p.provider,
+    )
     body = p.expired ? (
       <>
         <p className="text-[13px] leading-relaxed text-ink-sub">

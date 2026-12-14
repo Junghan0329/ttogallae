@@ -23,3 +23,7 @@ cd dulkok && npx vercel@latest deploy --prod --yes          # Vercel
 - 캘린더: 이번 달 요약 아래 `💸 이번 달 데이트 비용`, 날짜 누르면 `💸 이날 데이트 비용 (N곳 합계)` — 비용 적은 기록이 하나도 없으면 안 보임
 - `privacy.html` 데이트 기록 항목에 "데이트 비용(적은 경우만)" 추가, `schema.sql` 갱신, JSON 백업은 자동 포함
 - 공유 글·폴라로이드에는 비용을 넣지 않음
+
+## 배포할 때 잊지 말 것
+- 실제 배포하는 날짜로 `dulkok/public/privacy.html` 의 시행일 갱신.
+- 교차 검증: `docs/review-date-cost-2026-12-14.md` (High 1·Low 2·Nit 1 모두 반영).

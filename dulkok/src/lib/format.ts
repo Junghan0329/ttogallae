@@ -20,7 +20,7 @@ export function formatWon(n: number): string {
 
 /** 입력칸 글자 → 원 단위 정수. 숫자가 없으면 undefined, 최대값을 넘으면 최대값 */
 export function parseWon(text: string): number | undefined {
-  const digits = text.replace(/[^d]/g, '')
+  const digits = text.replace(/[^0-9]/g, '')
   if (!digits) return undefined
   return Math.min(Number(digits), MAX_COST)
 }

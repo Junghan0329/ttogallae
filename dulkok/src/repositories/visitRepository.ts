@@ -1,4 +1,4 @@
-import { newId } from '../lib/format'
+import { MAX_COST, newId } from '../lib/format'
 import { qk, queryClient } from '../lib/queryClient'
 import { errorMessage, PHOTO_BUCKET, supabase } from '../lib/supabase'
 import type { Membership, PartnerId, PartnerReview, PlaceCategory, PlaceLink, PlaceVisit, RevisitIntent } from '../types'
@@ -131,7 +131,10 @@ function toRow(input: VisitInput) {
     phone: input.phone?.trim() || null,
     links,
     info_note: input.infoNote?.trim() || null,
-    cost: typeof input.cost === 'number' && input.cost >= 0 ? Math.round(input.cost) : null,
+    cost:
+      typeof input.cost === 'number' && Number.isFinite(input.cost) && input.cost >= 0
+        ? Math.min(Math.round(input.cost), MAX_COST)
+        : null,
     lat: input.lat ?? null,
     lng: input.lng ?? null,
     kakao_place_id: input.kakaoPlaceId ?? null,

@@ -88,6 +88,13 @@ export default function CalendarPage() {
   const selectedVisits = selectedDate ? (visitsByDate.get(selectedDate) ?? []) : []
   // 비용을 적은 기록이 하나라도 있을 때만 합계를 보여준다
   const selectedCost = sumCost(selectedVisits)
+  const costCount = selectedVisits.filter((v) => typeof v.cost === 'number').length
+  const costLabel =
+    costCount < selectedVisits.length
+      ? ` (${selectedVisits.length}곳 중 ${costCount}곳)`
+      : selectedVisits.length > 1
+        ? ` (${selectedVisits.length}곳 합계)`
+        : ''
 
   const handleMoveMonth = (delta: number) => {
     setMonth((prev) => (delta < 0 ? subMonths(prev, 1) : addMonths(prev, 1)))
@@ -326,7 +333,7 @@ export default function CalendarPage() {
               <div className="flex items-center justify-between rounded-2xl bg-amber-tint px-3.5 py-2.5 text-sm">
                 <span className="font-bold text-amber-dark">
                   <span aria-hidden>💸</span> 이날 데이트 비용
-                  {selectedVisits.length > 1 ? ` (${selectedVisits.length}곳 합계)` : ''}
+                  {costLabel}
                 </span>
                 <strong className="font-serif text-[17px] text-amber-dark tabular">{formatWon(selectedCost)}</strong>
               </div>

@@ -4,8 +4,6 @@ import { describeLink, normalizeUrl } from './links'
 import { MAP_APPS, orderedMapApps, placeUrl, type MapApp } from './mapApps'
 import { averageRating, bothWantRevisit } from './match'
 
-export { kakaoMapUrl, mapQuery, naverMapUrl } from './mapApps'
-
 /** 퍼센트 인코딩된 한글만 다시 한글로 풀어서 메신저에서 읽기 좋게 (공백 등은 인코딩 유지) */
 export function readableUrl(url: string): string {
   // 3바이트 UTF-8 글자(한글 포함) 묶음만 골라서 푼다

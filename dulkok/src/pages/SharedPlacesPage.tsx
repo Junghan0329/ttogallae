@@ -7,6 +7,7 @@ import { useCouple, useSharedPlacesQuery } from '../hooks/data'
 import { usePreferredMapApp } from '../hooks/mapApp'
 import { downloadCalendarAlarm } from '../lib/calendarAlarm'
 import { PARTNER_THEME } from '../lib/constants'
+import { formatShortDateTime } from '../lib/format'
 import { describeLink } from '../lib/links'
 import { MAP_APPS, placeUrl } from '../lib/mapApps'
 import { parseKoreanOpenTime, toDateTimeLocalValue } from '../lib/sharedText'
@@ -17,9 +18,7 @@ type Tab = 'saved' | 'visited'
 
 function formatOpenBadge(iso: string): { label: string; urgent: boolean } {
   const target = new Date(iso)
-  const days = ['일', '월', '화', '수', '목', '금', '토']
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const dateText = `${target.getMonth() + 1}/${target.getDate()} (${days[target.getDay()]}) ${pad(target.getHours())}:${pad(target.getMinutes())}`
+  const dateText = formatShortDateTime(target)
   const diffMs = target.getTime() - Date.now()
   if (diffMs < 0) return { label: `⏰ ${dateText} 오픈 지남`, urgent: false }
   const diffHours = diffMs / (1000 * 60 * 60)

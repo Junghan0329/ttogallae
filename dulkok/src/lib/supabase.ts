@@ -96,6 +96,8 @@ export function errorMessage(e: unknown): string {
   if (/Invalid login credentials/i.test(msg)) return '이메일이나 비밀번호가 맞지 않아'
   if (/User already registered/i.test(msg)) return '이미 가입된 이메일이야. 로그인해줘'
   if (/Password should be at least/i.test(msg)) return '비밀번호는 6자 이상이어야 해'
+  if (/different from the old password|same_password/i.test(msg)) return '전에 쓰던 비밀번호와 다른 걸로 정해줘'
+  if (/reauthenticat/i.test(msg)) return '보안을 위해 로그아웃했다가 다시 로그인한 뒤에 해줘'
   if (/Email not confirmed/i.test(msg)) return '메일함에서 가입 인증 링크를 먼저 눌러줘'
   if (/manual linking is disabled|manual_linking_disabled/i.test(msg))
     return '서버에 소셜 계정 연결 설정이 아직 꺼져 있어'

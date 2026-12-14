@@ -12,6 +12,11 @@ import { errorMessage, fetchEnabledOAuthProviders, supabase } from '../lib/supab
 
 type Mode = 'login' | 'signup'
 
+/** 같은 이메일로 이미 가입된 경우 (이메일 가입 또는 구글로 먼저 가입) */
+function isAlreadyRegistered(e: { message?: string; code?: string }) {
+  return e.code === 'user_already_exists' || /already registered|already exists/i.test(e.message ?? '')
+}
+
 export default function LoginPage() {
   const gate = useGate()
   const [mode, setMode] = useState<Mode>(pendingInvite() ? 'signup' : 'login')
@@ -30,7 +35,7 @@ export default function LoginPage() {
   const session = useSession()
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  // Supabase 에서 켜진 소셜 로그인만 버튼을 보여준다 (지금은 둘 다 꺼져 있어서 숨김)
+  // Supabase 에서 켜진 소셜 로그인만 버튼을 보여준다 (켜지지 않은 공급자는 숨김)
   const { data: providers = [] } = useQuery({
     queryKey: ['oauthProviders'],
     queryFn: fetchEnabledOAuthProviders,
@@ -102,6 +107,8 @@ export default function LoginPage() {
     }
   }
 
+  const hasGoogle = providers.includes('google')
+
   async function submit(e: FormEvent) {
     e.preventDefault()
     setError(null)
@@ -132,14 +139,39 @@ export default function LoginPage() {
             emailRedirectTo: pendingInvite() ? inviteUrl(pendingInvite()) : appUrl(),
           },
         })
-        if (error) throw error
+        // 이미 있는 이메일: 바로 가입 확정 설정이면 오류로, 인증 메일 설정이면 identities 가 빈 가짜 응답으로 온다
+        const exists = error ? isAlreadyRegistered(error) : !!data.user && data.user.identities?.length === 0
+        if (error && !exists) throw error
+        if (exists) {
+          if (!stale()) {
+            setMode('login')
+            setPassword2('')
+            setError(
+              hasGoogle
+                ? '이미 가입된 이메일이야. 구글로 가입했다면 아래 [Google로 계속하기]로 들어와서 정보 → 로그인 연결에서 비밀번호를 설정해줘'
+                : '이미 가입된 이메일이야. 로그인해줘',
+            )
+          }
+          return
+        }
         if (!data.session && !stale()) {
           setNotice('메일함에 가입 인증 링크를 보냈어. 링크를 누른 다음 여기서 로그인해줘 📮')
           setMode('login')
         }
       }
     } catch (e) {
-      if (!stale()) setError(errorMessage(e))
+      if (!stale()) {
+        const err = e as { message?: string; code?: string }
+        const wrong =
+          mode === 'login' &&
+          (err?.code === 'invalid_credentials' || /Invalid login credentials/i.test(err?.message ?? ''))
+        // 구글로만 가입해서 비밀번호가 없는 사람이 이메일 로그인을 시도한 경우가 많다
+        setError(
+          wrong && hasGoogle
+            ? `${errorMessage(e)}. 구글로 가입했다면 아래 [Google로 계속하기]를 눌러줘`
+            : errorMessage(e),
+        )
+      }
     } finally {
       if (!stale()) {
         busyRef.current = false

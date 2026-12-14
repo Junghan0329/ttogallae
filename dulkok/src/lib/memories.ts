@@ -1,7 +1,7 @@
 import { differenceInCalendarDays, parseISO } from 'date-fns'
 import type { PlaceVisit } from '../types'
 import { bothWantRevisit } from './match'
-import { visitChainsOf } from './revisits'
+import { latestVisitsOf } from './revisits'
 
 // 홈 추억 카드: "N년 전 오늘" 이 있으면 그걸, 없으면 오래 다시 안 간 '둘 다 또갈래' 장소 하나
 
@@ -36,14 +36,8 @@ export function pickMemory(visits: PlaceVisit[], today: string): MemoryCard | nu
   }
 
   // 2) 잊고 있던 또갈래: 그 장소의 '가장 최근 방문' 기준으로 오래된 곳만 (최근에 또 갔으면 빼기)
-  const chains = visitChainsOf(visits)
-  const seen = new Set<string>()
   const candidates: { visit: PlaceVisit; daysSince: number }[] = []
-  for (const v of visits) {
-    const info = chains.get(v.id)
-    const latest = info ? info.chain.visits[info.chain.visits.length - 1] : v
-    if (seen.has(latest.id)) continue
-    seen.add(latest.id)
+  for (const latest of latestVisitsOf(visits)) {
     // 마지막으로 갔을 때도 둘 다 또 가고 싶다고 한 곳만 (다시 가서 마음이 바뀌었으면 안 꺼냄)
     if (!bothWantRevisit(latest)) continue
     const daysSince = differenceInCalendarDays(parseISO(today), parseISO(latest.visitDate))

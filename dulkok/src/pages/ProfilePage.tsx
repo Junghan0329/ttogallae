@@ -5,7 +5,7 @@ import { Bell, CalendarHeart, Check, Download, KeyRound, Link2, LogOut, Pencil, 
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { Card, CoupleHearts, HeartBurst, PartnerAvatar, PrimaryButton, TopBar } from '../components/ui'
-import { signOut } from '../hooks/auth'
+import { signOut, useSession } from '../hooks/auth'
 import { useOAuthRelease } from '../hooks/useOAuthRelease'
 import { errorMessage, fetchEnabledOAuthProviders, isDemo, supabase, type OAuthProvider } from '../lib/supabase'
 import { setPreferredMapApp, usePreferredMapApp } from '../hooks/mapApp'
@@ -13,7 +13,7 @@ import { useCouple, useMe, useVisits } from '../hooks/data'
 import { setSecretReviewEnabled, useSecretReviewEnabled, useVisitMasker } from '../hooks/secretReview'
 import { useCurrentPartner } from '../hooks/currentPartner'
 import { AVATAR_EMOJIS, CATEGORY_MAP, PARTNER_IDS, PARTNER_THEME } from '../lib/constants'
-import { dayCount, upcomingAnniversaries } from '../lib/dday'
+import { dayCount, ddayLabel, upcomingAnniversaries } from '../lib/dday'
 import { formatDate, formatRating, todayYmd } from '../lib/format'
 import { appUrl } from '../lib/invite'
 import { MAP_APP_IDS, MAP_APPS } from '../lib/mapApps'
@@ -288,7 +288,7 @@ export default function ProfilePage() {
               aria-label="하트 날리기"
               className="squish mt-2 rounded-full px-3 py-0.5 font-serif text-[36px] leading-none text-primary tabular"
             >
-              {days >= 1 ? `D+${days}` : `D${days - 1}`}
+              {ddayLabel(days)}
             </button>
             <p className="mt-1 rounded-full bg-surface/80 px-3 py-1 text-xs font-bold text-ink-sub tabular">
               {formatDate(couple.anniversaryDate)}부터 함께하는 중 <span aria-hidden>✨</span>
@@ -728,11 +728,136 @@ function NotificationSetting({ userId }: { userId?: string }) {
 
 const PROVIDER_LABEL: Record<OAuthProvider, string> = { kakao: '카카오', google: 'Google' }
 
+/**
+ * 구글·카카오로만 가입한 계정에 비밀번호를 붙인다.
+ * 그러면 같은 이메일 + 비밀번호로 로그인해도 새 계정이 아니라 이 계정으로 들어온다.
+ * (이메일로 먼저 가입한 뒤 같은 이메일의 구글로 로그인하는 반대 경우는 Supabase 가 자동으로 같은 계정에 붙인다)
+ */
+function PasswordSetupRow({
+  email,
+  hasPassword,
+  disabled,
+  onDone,
+}: {
+  email: string
+  hasPassword: boolean
+  disabled: boolean
+  onDone: (notice: Notice) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [justSet, setDone] = useState(false)
+  const done = justSet || hasPassword
+  const [error, setError] = useState<string | null>(null)
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    if (pw.length < 6) return setError('비밀번호는 6자 이상이어야 해')
+    if (pw !== pw2) return setError('비밀번호 두 개가 서로 달라')
+    setSaving(true)
+    try {
+      const { error } = await supabase.auth.updateUser({ password: pw })
+      if (error) throw error
+      await supabase.auth.refreshSession().catch(() => undefined) // 로그인 수단 목록을 새로 받아 둔다
+      setOpen(false)
+      setPw('')
+      setPw2('')
+      setDone(true)
+      onDone({ kind: 'success', text: `비밀번호를 만들었어. 이제 ${email} + 비밀번호로 로그인해도 이 계정이야` })
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const input =
+    'w-full rounded-full border border-line bg-surface px-4 py-2.5 text-sm outline-none placeholder:text-ink-muted focus:border-primary-soft focus:ring-4 focus:ring-primary-tint'
+
+  return (
+    <div>
+      <div className="flex min-h-[54px] items-center gap-3 px-4 py-3">
+        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-primary-tint text-base">
+          ✉️
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold text-ink">이메일 · 비밀번호</p>
+          <p className="truncate text-xs text-ink-sub">
+            {email} · {done ? '비밀번호 설정됨' : '비밀번호를 만들면 이메일로도 로그인돼'}
+          </p>
+        </div>
+        {!open && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+              setOpen(true)
+              setError(null)
+            }}
+            className="squish min-h-[36px] shrink-0 rounded-full bg-primary px-3.5 text-xs font-bold text-white shadow-pop disabled:opacity-50"
+          >
+            {done ? '비밀번호 바꾸기' : '비밀번호 설정'}
+          </button>
+        )}
+      </div>
+      {open && (
+        <form onSubmit={save} className="space-y-2 px-4 pb-3">
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={pw}
+            onChange={(e) => setPw(e.target.value)}
+            placeholder="새 비밀번호 (6자 이상)"
+            className={input}
+          />
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={pw2}
+            onChange={(e) => setPw2(e.target.value)}
+            placeholder="비밀번호 한 번 더"
+            className={input}
+          />
+          {error && <p className="text-xs font-bold text-primary-dark">{error}</p>}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                setPw('')
+                setPw2('')
+                setError(null)
+              }}
+              className="squish min-h-[40px] flex-1 rounded-full border border-line bg-surface text-xs font-bold text-ink-sub"
+            >
+              취소
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="squish min-h-[40px] flex-1 rounded-full bg-primary text-xs font-bold text-white shadow-pop disabled:opacity-50"
+            >
+              {saving ? '저장 중…' : '저장'}
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  )
+}
+
 /** 로그인 연결: 이메일로 가입한 뒤 구글·카카오 계정을 붙이거나 떼기 (어느 쪽으로 로그인해도 같은 계정) */
 function LoginLinkSetting({ userId }: { userId?: string }) {
   const qc = useQueryClient()
   const [busy, setBusy] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<Notice | null>(null)
+  const sessionUser = useSession()?.user
+  const accountEmail = sessionUser?.email
+  // 비밀번호를 붙여도 identities 에 email 줄이 안 생길 수 있어서, 세션의 로그인 수단 목록도 같이 본다
+  const hasPasswordLogin = (sessionUser?.app_metadata?.providers as string[] | undefined)?.includes('email') ?? false
   // 구글·카카오 화면에서 뒤로 돌아오면 "이동 중…" 버튼을 푼다
   const markOAuthStart = useOAuthRelease(() => setBusy((b) => (b?.startsWith('link:') ? null : b)))
 
@@ -840,6 +965,17 @@ function LoginLinkSetting({ userId }: { userId?: string }) {
                 </p>
               </div>
             </div>
+          )}
+          {!emailIdentity && accountEmail && (
+            <PasswordSetupRow
+              email={accountEmail}
+              hasPassword={hasPasswordLogin}
+              disabled={busy !== null}
+              onDone={(n) => {
+                setFeedback(n)
+                void qc.invalidateQueries({ queryKey: ['identities', userId] })
+              }}
+            />
           )}
 
           {shown.map((p) => {

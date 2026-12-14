@@ -5,6 +5,11 @@ export function newId(): string {
   return crypto.randomUUID()
 }
 
+/** 예약 오픈 시각 같은 짧은 날짜·시간: "12/14 (일) 09:30" */
+export function formatShortDateTime(date: Date): string {
+  return format(date, 'M/d (EEE) HH:mm', { locale: ko })
+}
+
 /** 오늘 날짜 YYYY-MM-DD (로컬 기준) */
 export function todayYmd(): string {
   return format(new Date(), 'yyyy-MM-dd')

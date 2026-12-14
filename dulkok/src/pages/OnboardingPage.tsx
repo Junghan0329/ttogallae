@@ -8,6 +8,7 @@ import { signOut } from '../hooks/auth'
 import { useGate, useMe } from '../hooks/data'
 import { AVATAR_EMOJIS } from '../lib/constants'
 import { dayCount } from '../lib/dday'
+import { todayYmd } from '../lib/format'
 import { clearInvite, pendingInvite } from '../lib/invite'
 import { qk } from '../lib/queryClient'
 import { coupleRepository, profileRepository } from '../repositories/coupleRepository'
@@ -167,7 +168,7 @@ function CoupleStep() {
           <input
             type="date"
             value={anniversary}
-            max={format(new Date(), 'yyyy-MM-dd')}
+            max={todayYmd()}
             onChange={(e) => setAnniversary(e.target.value)}
             className="mt-1 block w-full bg-transparent text-lg font-bold outline-none"
           />

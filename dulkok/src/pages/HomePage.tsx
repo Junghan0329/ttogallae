@@ -11,7 +11,7 @@ import { useCouple, useSharedPlaces, useUnreadSharedPlaces, useVisits } from '..
 import { useCurrentPartner } from '../hooks/currentPartner'
 import { useVisitMasker } from '../hooks/secretReview'
 import { CATEGORIES } from '../lib/constants'
-import { dayCount, upcomingAnniversaries } from '../lib/dday'
+import { dayCount, ddayLabel, upcomingAnniversaries } from '../lib/dday'
 import { describeLink } from '../lib/links'
 import { todayYmd } from '../lib/format'
 import { averageRating, bothWantRevisit } from '../lib/match'
@@ -34,7 +34,7 @@ function CoupleCard({ a, b, anniversaryDate }: { a: Partner; b: Partner; anniver
             <span className="text-primary">{a.name}</span> 💗 <span className="text-sage">{b.name}</span>
           </p>
           <p className="font-serif text-[30px] leading-tight text-ink tabular">
-            {days >= 1 ? `D+${days}` : `D${days - 1}`}
+            {ddayLabel(days)}
             <span className="ml-1 text-sm text-ink-sub">우리 사이</span>
           </p>
         </div>

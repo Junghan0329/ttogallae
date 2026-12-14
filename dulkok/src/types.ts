@@ -75,17 +75,6 @@ export interface PlaceVisit {
   updatedAt: string
 }
 
-export interface PhotoAsset {
-  id: string
-  visitId: string
-  blob: Blob
-  mimeType: string
-  width: number
-  height: number
-  order: number
-  createdAt: string
-}
-
 export type SharedPlaceSource = 'naver' | 'kakao' | 'manual'
 export type SharedPlaceStatus = 'saved' | 'visited'
 

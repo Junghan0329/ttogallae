@@ -3,7 +3,7 @@ import { useCouple } from '../hooks/data'
 import { useCurrentPartner } from '../hooks/currentPartner'
 import { PARTNER_THEME } from '../lib/constants'
 
-/** 헤더 오른쪽 "나" 표시. 각자 계정이라 전환은 없고 누르면 우리 탭으로 간다 */
+/** 헤더 오른쪽 "나" 표시. 각자 계정이라 전환은 없고 누르면 정보 탭으로 간다 */
 export function PartnerSwitcher() {
   const couple = useCouple()
   const { me } = useCurrentPartner()

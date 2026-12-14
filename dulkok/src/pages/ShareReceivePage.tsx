@@ -5,6 +5,7 @@ import { Card, EmptyState, PrimaryButton, TopBar } from '../components/ui'
 import { useCurrentPartner } from '../hooks/currentPartner'
 import { useCouple, useSharedPlace } from '../hooks/data'
 import { downloadCalendarAlarm } from '../lib/calendarAlarm'
+import { formatShortDateTime } from '../lib/format'
 import { describeLink, normalizeUrl } from '../lib/links'
 import {
   parseKoreanOpenTime,
@@ -22,12 +23,6 @@ const QUICK_NOTES = [
   '웨이팅 미리 걸어두기 ⏳',
   '창가 자리 추천이래 ✨',
 ]
-
-function formatSuggestedTime(date: Date): string {
-  const days = ['일', '월', '화', '수', '목', '금', '토']
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getMonth() + 1}/${date.getDate()} (${days[date.getDay()]}) ${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
 
 export default function ShareReceivePage() {
   const { id } = useParams()
@@ -364,7 +359,7 @@ function ShareForm({ existing }: { existing?: SharedPlace }) {
                   onClick={() => setOpenAtLocal(toDateTimeLocalValue(parsedTimeFromNote))}
                   className="squish inline-flex items-center gap-1 rounded-full bg-amber-tint px-2.5 py-1 text-[11px] font-bold text-amber-dark"
                 >
-                  <Sparkles size={11} /> {formatSuggestedTime(parsedTimeFromNote)} 자동 채우기
+                  <Sparkles size={11} /> {formatShortDateTime(parsedTimeFromNote)} 자동 채우기
                 </button>
               )}
             </div>

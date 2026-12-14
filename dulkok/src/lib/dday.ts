@@ -7,6 +7,11 @@ export function dayCount(anniversaryYmd: string, onYmd?: string): number {
   return differenceInCalendarDays(on, base) + 1
 }
 
+/** 커플 D-day 표기: 사귄 날이 D+1, 그 전날이 D-1 (D+0 없이) */
+export function ddayLabel(days: number): string {
+  return days >= 1 ? `D+${days}` : `D${days - 1}`
+}
+
 /** 기록 날짜 옆 표시: 사귄 날부터는 '만난 지 N일째', 그 전(썸 타던 때)이면 '사귀기 N일 전' */
 export function visitDayLabel(anniversaryYmd: string, onYmd: string): string {
   const n = dayCount(anniversaryYmd, onYmd)

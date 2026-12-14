@@ -96,7 +96,7 @@ export function PlaceInfoCard({ visit }: { visit: PlaceVisit }) {
         </Link>
       )}
 
-      {/* 우리 탭에서 고른 지도 앱이 앞에 온다 */}
+      {/* 정보 탭에서 고른 지도 앱이 앞에 온다 */}
       <div className="mt-3 grid grid-cols-2 gap-2">
         {orderedMapApps(mapApp).map((app) => (
           <a

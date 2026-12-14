@@ -27,7 +27,7 @@ export default function JoinPage() {
         <p className="text-4xl">💞</p>
         <p className="mt-4 font-bold">이미 짝꿍이랑 연결된 계정이야</p>
         <p className="mt-1 text-sm text-ink-sub">
-          다른 계정으로 초대를 받으려면 '우리' 탭에서 로그아웃한 다음 링크를 다시 열어줘
+          다른 계정으로 초대를 받으려면 '정보' 탭에서 로그아웃한 다음 링크를 다시 열어줘
         </p>
         <Link to="/" replace className="mt-6 rounded-2xl bg-primary px-6 py-3 text-[15px] font-bold text-white">
           우리 기록장으로 가기

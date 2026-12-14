@@ -2,6 +2,7 @@ import { ExternalLink, List, Loader2, LocateFixed, MapPin, RefreshCw, Search, X 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { EmptyState, PrimaryButton } from './ui'
 import { usePreferredMapApp } from '../hooks/mapApp'
+import { useBodyScrollLock } from '../hooks/scrollLock'
 import { DEFAULT_CENTER, hasKakaoKey, leafCategory, loadKakaoMaps, toPickedPlace, type PickedPlace } from '../lib/kakao'
 import { MAP_APPS, placeUrl, type PlaceRef } from '../lib/mapApps'
 
@@ -10,7 +11,7 @@ type SdkState = 'missing-key' | 'loading' | 'ready' | 'error'
 const PICKER_HEART_PATH =
   'M24 42C24 42 4 29.4 4 15.2C4 8.6 9.1 3.5 15.4 3.5C19.3 3.5 22.5 5.6 24 8.6C25.5 5.6 28.7 3.5 32.6 3.5C38.9 3.5 44 8.6 44 15.2C44 29.4 24 42 24 42Z'
 
-/** 상세 화면용 작은 정적 지도. 탭하면 우리 탭에서 고른 지도 앱(카카오맵/네이버 지도)으로 열린다. 키가 없거나 로드 실패면 아무것도 그리지 않는다. */
+/** 상세 화면용 작은 정적 지도. 탭하면 정보 탭에서 고른 지도 앱(카카오맵/네이버 지도)으로 열린다. 키가 없거나 로드 실패면 아무것도 그리지 않는다. */
 export function MiniMap({
   lat,
   lng,
@@ -171,17 +172,13 @@ export function LocationPicker({
     onCloseRef.current = onClose
   }, [onClose])
 
+  useBodyScrollLock()
   useEffect(() => {
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCloseRef.current()
     }
     window.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.body.style.overflow = prevOverflow
-      window.removeEventListener('keydown', onKeyDown)
-    }
+    return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
   useEffect(() => {

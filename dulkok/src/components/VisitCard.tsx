@@ -4,7 +4,7 @@ import { useVisitChain } from '../hooks/revisits'
 import { useVisitMasker } from '../hooks/secretReview'
 import { anniversaryLabel, visitDayLabel } from '../lib/dday'
 import { CATEGORY_MAP, PARTNER_IDS } from '../lib/constants'
-import { formatDate } from '../lib/format'
+import { formatDate, formatRating } from '../lib/format'
 import { findReservationLink } from '../lib/links'
 import type { CoupleProfile, PlaceVisit } from '../types'
 import { PhotoImg } from './PhotoImg'
@@ -52,7 +52,7 @@ export function VisitCard({
                 <span key={pid} className="flex items-center gap-1 text-xs">
                   <span>{couple.partners[pid].avatarEmoji}</span>
                   {r ? (
-                    <b className="tabular">{r.rating.toFixed(1)}</b>
+                    <b className="tabular">{formatRating(r.rating)}</b>
                   ) : pid === sealed ? (
                     <span title="내 후기를 남기면 열려">🙈</span>
                   ) : (

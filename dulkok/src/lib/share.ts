@@ -2,6 +2,7 @@ import type { CoupleProfile, PlaceVisit } from '../types'
 import { REVISIT_MAP } from './constants'
 import { describeLink, normalizeUrl } from './links'
 import { MAP_APPS, orderedMapApps, placeUrl, type MapApp } from './mapApps'
+import { formatRating } from './format'
 import { averageRating, bothWantRevisit } from './match'
 
 /** 퍼센트 인코딩된 한글만 다시 한글로 풀어서 메신저에서 읽기 좋게 (공백 등은 인코딩 유지) */
@@ -57,13 +58,13 @@ export function buildShareText(visit: PlaceVisit, couple: CoupleProfile, opts: S
       const p = couple.partners[pid]
       const revisit = REVISIT_MAP[r.revisitIntent]
       reviewLines.push(
-        `${p.avatarEmoji} ${p.name} ★${r.rating.toFixed(1)} ${revisit.emoji}${r.comment ? ` "${r.comment}"` : ''}`,
+        `${p.avatarEmoji} ${p.name} ★${formatRating(r.rating)} ${revisit.emoji}${r.comment ? ` "${r.comment}"` : ''}`,
       )
     }
     if (reviewLines.length) {
       lines.push('')
       lines.push(
-        `우리 평점 ★${avg!.toFixed(1)}${bothWantRevisit(visit) ? ' · 💛 둘 다 또 가고 싶은 곳' : ''}`,
+        `우리 평점 ★${formatRating(avg!)}${bothWantRevisit(visit) ? ' · 💛 둘 다 또 가고 싶은 곳' : ''}`,
       )
       lines.push(...reviewLines)
     }

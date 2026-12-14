@@ -31,7 +31,7 @@ import { useVisitMasker } from '../hooks/secretReview'
 import { CATEGORY_MAP, PARTNER_IDS, PARTNER_THEME } from '../lib/constants'
 import { anniversaryLabel, visitDayLabel } from '../lib/dday'
 import { differenceInCalendarDays, parseISO } from 'date-fns'
-import { formatDate, todayYmd } from '../lib/format'
+import { formatDate, formatRating, todayYmd } from '../lib/format'
 import { averageRating, type MaskedVisit } from '../lib/match'
 import { visitRepository } from '../repositories/visitRepository'
 import type { CoupleProfile, PartnerId } from '../types'
@@ -369,7 +369,7 @@ function ReviewSlot({
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
         <StarDisplay value={review.rating} size={18} />
-        <b className="tabular">{review.rating.toFixed(1)}</b>
+        <b className="tabular">{formatRating(review.rating)}</b>
         <RevisitBadge intent={review.revisitIntent} />
       </div>
       {review.highlight && (
@@ -415,7 +415,7 @@ function RevisitHistory({ visitId }: { visitId: string }) {
                 <span className="w-14 shrink-0 font-bold tabular">{i + 1}번째</span>
                 <span className="min-w-0 flex-1 truncate tabular">{formatDate(v.visitDate)}</span>
                 <span className="shrink-0 font-serif text-amber-dark tabular">
-                  {shown.sealedPartner ? '🔒' : avg !== null ? `★ ${avg.toFixed(1)}` : '-'}
+                  {shown.sealedPartner ? '🔒' : avg !== null ? `★ ${formatRating(avg)}` : '-'}
                 </span>
                 {current && <span className="shrink-0 text-[11px]">지금 보는 중</span>}
               </button>

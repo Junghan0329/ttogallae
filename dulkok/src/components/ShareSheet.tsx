@@ -5,7 +5,7 @@ import { useBodyScrollLock } from '../hooks/scrollLock'
 import { useVisitMasker } from '../hooks/secretReview'
 import { CATEGORY_MAP, REVISIT_MAP } from '../lib/constants'
 import { visitDayLabel } from '../lib/dday'
-import { formatDate } from '../lib/format'
+import { formatDate, formatRating } from '../lib/format'
 import { downloadPolaroid, renderPolaroid, sharePolaroid } from '../lib/polaroid'
 import { buildShareText, canNativeShare, copyText, nativeShare } from '../lib/share'
 import { fetchPhotoBlob } from '../repositories/backupRepository'
@@ -79,7 +79,7 @@ export function ShareSheet({
           if (!r) continue
           const p = couple.partners[pid]
           reviewLines.push(
-            `${p.avatarEmoji} ${p.name} ★${r.rating.toFixed(1)} ${REVISIT_MAP[r.revisitIntent].emoji}${r.comment ? ` "${r.comment}"` : ''}`,
+            `${p.avatarEmoji} ${p.name} ★${formatRating(r.rating)} ${REVISIT_MAP[r.revisitIntent].emoji}${r.comment ? ` "${r.comment}"` : ''}`,
           )
         }
       }

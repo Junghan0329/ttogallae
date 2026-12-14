@@ -13,7 +13,7 @@ import { useVisitMasker } from '../hooks/secretReview'
 import { CATEGORIES } from '../lib/constants'
 import { dayCount, ddayLabel, upcomingAnniversaries } from '../lib/dday'
 import { describeLink } from '../lib/links'
-import { todayYmd, withGa } from '../lib/format'
+import { formatRating, todayYmd, withGa } from '../lib/format'
 import { averageRating, bothWantRevisit } from '../lib/match'
 import { latestVisitsOf } from '../lib/revisits'
 import { pickMemory } from '../lib/memories'
@@ -323,7 +323,7 @@ export default function HomePage() {
               {avgAll !== null && (
                 <>
                   {' '}
-                  · 평균 <b className="font-serif text-[15px] text-amber-dark tabular">★ {avgAll.toFixed(1)}</b>
+                  · 평균 <b className="font-serif text-[15px] text-amber-dark tabular">★ {formatRating(avgAll)}</b>
                 </>
               )}
             </p>

@@ -1,4 +1,5 @@
 import { Star } from 'lucide-react'
+import { formatRating } from '../lib/format'
 
 function StarCell({ fill, size }: { fill: number; size: number }) {
   return (
@@ -51,7 +52,7 @@ export function StarInput({
           />
         </span>
       ))}
-      <span className="ml-2 min-w-9 text-lg font-bold tabular text-ink">{value > 0 ? value.toFixed(1) : '-'}</span>
+      <span className="ml-2 min-w-9 text-lg font-bold tabular text-ink">{value > 0 ? formatRating(value) : '-'}</span>
     </div>
   )
 }

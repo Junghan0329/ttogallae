@@ -69,6 +69,22 @@ export const supabase: SupabaseClient = createClient(
   },
 )
 
+/**
+ * 저장하지 않는 일회용 클라이언트 (계정 합치기에서 다른 계정의 비밀번호를 확인할 때만).
+ * 세션은 메모리에만 있고, 주소창의 로그인 결과도 읽지 않아 주 클라이언트와 섞이지 않는다
+ */
+export function createEphemeralClient(): SupabaseClient {
+  return createClient(url!, anonKey!, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      storageKey: 'ttogallae-ephemeral',
+    },
+    global: { fetch: (input, init) => fetchWithTimeout(input, init) },
+  })
+}
+
 export const PHOTO_BUCKET = 'photos'
 
 export type OAuthProvider = 'google' | 'kakao'

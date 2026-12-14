@@ -15,7 +15,7 @@ import { useCurrentPartner } from '../hooks/currentPartner'
 import { CATEGORY_MAP, PARTNER_IDS, PARTNER_THEME } from '../lib/constants'
 import { dayCount, ddayLabel, upcomingAnniversaries } from '../lib/dday'
 import { formatDate, formatRating, todayYmd } from '../lib/format'
-import { startAccountMerge } from '../lib/accountMerge'
+import { AccountMergeForm } from '../components/AccountMergeForm'
 import { appUrl } from '../lib/invite'
 import { MAP_APP_IDS, MAP_APPS } from '../lib/mapApps'
 import {
@@ -83,7 +83,7 @@ function readLinkConflict(): OAuthProvider | null {
   return stored === 'kakao' ? 'kakao' : 'google'
 }
 
-/** 계정 합치기 ①: 이미 다른 또갈래 계정에 붙은 소셜 계정을 이 계정으로 합치자고 제안 */
+/** 이미 다른 또갈래 계정에 붙은 소셜 계정: 그 계정으로 로그인해서 이 계정으로 합치는 방법을 안내 */
 function AccountMergeOffer({ provider, onClose }: { provider: OAuthProvider; onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -91,16 +91,20 @@ function AccountMergeOffer({ provider, onClose }: { provider: OAuthProvider; onC
   // 구글·카카오 화면에서 뒤로 돌아오면 "이동 중…" 버튼을 푼다
   const markOAuthStart = useOAuthRelease(() => setBusy(false))
 
+  // 그 소셜 계정(= 따로 생긴 계정)으로 로그인하러 간다. 돌아오면 첫 화면이나 정보 탭에 '이메일 계정으로 합치기' 칸이 있다
   const start = async () => {
-    const ok = window.confirm(
-      `${label}로 잠깐 로그인해서 그쪽 또갈래 계정을 이 계정으로 합칠게. 그쪽 기록은 이 계정으로 옮겨지고 그 계정은 지워져. 계속할까?`,
-    )
-    if (!ok) return
     markOAuthStart()
     setBusy(true)
     setError(null)
     try {
-      await startAccountMerge(provider) // 성공하면 로그인 화면으로 이동한다
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: {
+          redirectTo: `${appUrl()}profile`,
+          queryParams: provider === 'google' ? { prompt: 'select_account' } : undefined,
+        },
+      })
+      if (error) throw error
     } catch (e) {
       setError(errorMessage(e))
       setBusy(false)
@@ -111,8 +115,8 @@ function AccountMergeOffer({ provider, onClose }: { provider: OAuthProvider; onC
     <Card className="space-y-2 p-4">
       <p className="text-sm font-bold text-ink">이 {label} 계정으로 만든 또갈래 계정이 따로 있어</p>
       <p className="text-xs leading-relaxed text-ink-sub">
-        예전에 {label}로 로그인하면서 계정이 하나 더 생긴 거야. 그 계정을 이 계정으로 합치면, 그다음부터 {label}로
-        로그인해도 이 계정으로 들어와.
+        예전에 {label}로 로그인하면서 계정이 하나 더 생긴 거야. 아래 버튼으로 그 {label} 계정에 로그인한 다음,
+        '이미 이메일로 가입했어? 그 계정으로 합치기'에 이 계정의 이메일·비밀번호를 넣으면 하나로 합쳐져.
       </p>
       {error && <p className="text-xs font-bold text-primary-dark">{error}</p>}
       <div className="flex gap-2 pt-1">
@@ -129,7 +133,7 @@ function AccountMergeOffer({ provider, onClose }: { provider: OAuthProvider; onC
           onClick={() => void start()}
           className="squish min-h-[40px] flex-1 rounded-full bg-primary text-xs font-bold text-white shadow-pop disabled:opacity-50"
         >
-          {busy ? '이동 중…' : '이 계정으로 합치기'}
+          {busy ? '이동 중…' : `${label}로 로그인하러 가기`}
         </button>
       </div>
     </Card>
@@ -1096,6 +1100,8 @@ function LoginLinkSetting({ userId }: { userId?: string }) {
           {!canUnlink && identities.some((i) => i.provider !== 'email') && (
             <p className="px-4 py-2.5 text-[11px] text-ink-muted">로그인 수단이 하나뿐이면 연결을 끊을 수 없어</p>
           )}
+          {/* 소셜로만 들어온 계정이면: 원래 이메일 계정으로 합치기 (이메일 계정이면 안 보인다) */}
+          <AccountMergeForm className="mx-3 my-3" />
         </div>
       )}
 

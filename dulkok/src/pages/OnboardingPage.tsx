@@ -3,6 +3,7 @@ import { format, subDays } from 'date-fns'
 import { useState } from 'react'
 import { Navigate } from 'react-router'
 import { ErrorNotice, LoadingNotice } from '../components/AppLayout'
+import { AccountMergeForm } from '../components/AccountMergeForm'
 import { EmojiPicker, PrimaryButton } from '../components/ui'
 import { signOut } from '../hooks/auth'
 import { useGate, useMe } from '../hooks/data'
@@ -25,6 +26,8 @@ export default function OnboardingPage() {
       <p className="flex items-center justify-center gap-1 font-serif text-4xl text-primary">또갈래<span className="text-2xl animate-heartbeat">💗</span></p>
       <Steps step={gate === 'noProfile' ? 1 : 2} />
       {gate === 'noProfile' ? <ProfileStep /> : <CoupleStep />}
+      {/* 구글·카카오로 들어왔는데 사실 이메일로 가입했던 사람: 새로 생긴 이 계정을 원래 계정으로 합친다 */}
+      <AccountMergeForm className="mt-6" />
       <button type="button" onClick={() => signOut()} className="mt-auto pt-8 text-center text-xs text-ink-muted underline">
         다른 계정으로 로그인하기
       </button>

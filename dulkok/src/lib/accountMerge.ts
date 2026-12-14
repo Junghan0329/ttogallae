@@ -1,156 +1,81 @@
 import { appUrl } from './invite'
-import { supabase, type OAuthProvider } from './supabase'
+import { createEphemeralClient, supabase, type OAuthProvider } from './supabase'
 
 /**
  * 계정 합치기 (schema.sql 7장)
- * 이메일 계정(남길 계정)에 구글을 연결하려는데 그 구글로 이미 다른 또갈래 계정이 있을 때:
- * ① 남길 계정에서 일회용 표를 받고 그 구글로 로그인하러 간다
- * ② 구글 쪽 계정(없어질 계정)으로 돌아와 [합치기] → 서버가 옮기고 지운다 → 이 기기에서 로그아웃
- * ③ 남길 계정으로 직접 다시 로그인하면 구글 연결을 이어서 한다
- * 남길 계정의 토큰은 기기에 따로 보관하지 않는다. 공용 기기에서 다른 사람이 이어받아 남길 계정으로 들어가지 못하게,
- * 돌아갈 때는 반드시 남길 계정의 비밀번호로 로그인해야 한다. 여기 저장하는 값은 비밀이 아니다 (표는 남길 계정만 쓸모없고, 서버가 15분 뒤 버린다).
- * 구글·카카오로 다녀오는 동안 sessionStorage 는 비워질 수 있어서 localStorage 에 둔다.
+ * 구글·카카오로 로그인했더니 또갈래 계정이 하나 더 생긴 경우, 지금 로그인한 계정(없어질 계정)에서
+ * 원래 이메일 계정의 이메일·비밀번호를 입력해 한 화면에서 합친다.
+ *  - 지금 계정의 주인: 방금 한 소셜 로그인 세션으로 증명
+ *  - 이메일 계정의 주인: 비밀번호로 증명 (저장하지 않는 일회용 클라이언트로 로그인, 토큰은 메모리에만)
+ * 합친 뒤 그 이메일 계정으로 로그인 상태를 바꾸고, 소셜 계정을 한 번 연결하면 끝난다.
+ * 기기에 진행 상태를 남기지 않아서 공용 기기에서 다른 사람이 이어받을 수 없다.
  */
-const PENDING_KEY = 'ttogallae.accountMerge'
-const LINK_KEY = 'ttogallae.linkAfterMerge'
-const TTL_MS = 14 * 60_000 // 서버 표(15분)보다 조금 짧게
-const STALE_MS = 60 * 60_000 // 시간이 지났다고 알려 줄 수 있게 한 시간은 남겨 둔다
 
-export interface PendingMerge {
-  token: string
-  keeperId: string
-  keeperEmail?: string
-  provider: OAuthProvider
-  startedAt: number
-  expiresAt: number
-  expired: boolean
-  /** 표를 받은 지 10초가 안 됐다 (소셜 화면으로 넘어가는 중) */
-  justStarted: boolean
+/** 지금 로그인한 계정이 이메일·비밀번호 없이 소셜로만 들어온 계정인지, 그렇다면 어떤 소셜인지 */
+export function socialOnlyProvider(user: {
+  app_metadata?: Record<string, unknown>
+  identities?: { provider: string }[]
+}): OAuthProvider | null {
+  const providers = new Set([
+    ...(((user.app_metadata?.providers as string[] | undefined) ?? []) as string[]),
+    ...(user.identities ?? []).map((i) => i.provider),
+  ])
+  if (providers.has('email')) return null
+  if (providers.has('google')) return 'google'
+  if (providers.has('kakao')) return 'kakao'
+  return null
 }
 
-export interface LinkAfterMerge {
-  keeperId: string
-  provider: OAuthProvider
-}
-
-function readJson<T>(key: string): T | null {
-  try {
-    const raw = window.localStorage.getItem(key)
-    return raw ? (JSON.parse(raw) as T) : null
-  } catch {
-    return null
-  }
-}
-
-function remove(key: string) {
-  try {
-    window.localStorage.removeItem(key)
-  } catch {
-    /* 저장소가 막혀 있으면 무시 */
-  }
-}
-
-function write(key: string, value: unknown) {
-  window.localStorage.setItem(key, JSON.stringify(value))
-}
-
-function isProvider(v: unknown): v is OAuthProvider {
-  return v === 'google' || v === 'kakao'
-}
-
-export function readPendingMerge(): PendingMerge | null {
-  const p = readJson<Omit<PendingMerge, 'expired' | 'justStarted'>>(PENDING_KEY)
-  if (!p) return null
-  if (
-    !p.token ||
-    !p.keeperId ||
-    !isProvider(p.provider) ||
-    typeof p.startedAt !== 'number' ||
-    !(p.expiresAt + STALE_MS > Date.now())
-  ) {
-    remove(PENDING_KEY)
-    return null
-  }
-  const now = Date.now()
-  return { ...p, expired: p.expiresAt <= now, justStarted: now - p.startedAt < 10_000 }
-}
-
-export function clearPendingMerge() {
-  remove(PENDING_KEY)
-}
-
-export function readLinkAfterMerge(): LinkAfterMerge | null {
-  const v = readJson<LinkAfterMerge & { expiresAt: number }>(LINK_KEY)
-  if (!v) return null
-  if (!v.keeperId || !isProvider(v.provider) || !(v.expiresAt > Date.now())) {
-    remove(LINK_KEY)
-    return null
-  }
-  return { keeperId: v.keeperId, provider: v.provider }
-}
-
-export function clearLinkAfterMerge() {
-  remove(LINK_KEY)
-}
-
-/** 로그아웃할 때 남은 합치기 진행 상태를 모두 지운다 (다음 사람이 이어받지 않게) */
-export function clearAccountMergeState() {
-  remove(PENDING_KEY)
-  remove(LINK_KEY)
-}
-
-/** ① 남길 계정으로 로그인한 상태에서: 표를 받고 그 소셜 계정으로 로그인하러 간다 */
-export async function startAccountMerge(provider: OAuthProvider): Promise<void> {
+/**
+ * 지금 계정을 이메일 계정으로 합치고, 그 계정에 소셜 계정을 연결하러 간다 (성공하면 소셜 화면으로 이동).
+ * 합치기는 됐는데 연결만 실패하면 { linked: false } 를 돌려준다 (이미 이메일 계정으로 로그인된 상태).
+ */
+export async function mergeIntoEmailAccount(
+  email: string,
+  password: string,
+  provider: OAuthProvider,
+): Promise<{ linked: false; reason: string } | void> {
   const { data: s } = await supabase.auth.getSession()
-  const user = s.session?.user
-  if (!user) throw new Error('로그인이 필요해')
-  const { data: token, error } = await supabase.rpc('start_account_merge')
-  if (error) throw error
-  try {
-    write(PENDING_KEY, {
-      token: token as string,
-      keeperId: user.id,
-      keeperEmail: user.email,
-      provider,
-      startedAt: Date.now(),
-      expiresAt: Date.now() + TTL_MS,
-    })
-  } catch {
-    throw new Error('이 브라우저에선 저장 공간을 쓸 수 없어서 합치기를 할 수 없어')
-  }
-  const { error: oauthError } = await supabase.auth.signInWithOAuth({
-    provider,
-    // 구글에 계정이 여러 개면 어느 걸로 갈지 고르게 한다
-    options: { redirectTo: appUrl(), queryParams: provider === 'google' ? { prompt: 'select_account' } : undefined },
-  })
-  if (oauthError) {
-    clearPendingMerge()
-    throw oauthError
-  }
-}
+  const current = s.session?.user
+  if (!current) throw new Error('로그인이 필요해')
 
-/** ② 없어질 계정으로 로그인한 상태에서: 합치기 실행 (이 계정은 지워지고 이 기기에서 로그아웃된다) */
-export async function finishAccountMerge(p: PendingMerge): Promise<void> {
-  const { error } = await supabase.rpc('finish_account_merge', { merge_token: p.token })
-  if (error) throw error
-  clearPendingMerge()
-  try {
-    write(LINK_KEY, { keeperId: p.keeperId, provider: p.provider, expiresAt: Date.now() + 30 * 60_000 })
-  } catch {
-    /* 못 남겨도 정보 탭에서 직접 연결하면 된다 */
+  const temp = createEphemeralClient()
+  const { data: signIn, error: signInError } = await temp.auth.signInWithPassword({ email: email.trim(), password })
+  if (signInError) throw signInError
+  const keeper = signIn.session
+  if (!keeper) throw new Error('이메일 계정에 로그인하지 못했어')
+  if (keeper.user.id === current.id) {
+    await temp.auth.signOut({ scope: 'local' }).catch(() => undefined)
+    throw new Error('지금 로그인한 계정과 같은 계정이야')
   }
-  // 계정이 지워졌으니 서버 로그아웃은 필요 없고, 이 기기의 세션만 지운다
+
+  try {
+    const { data: token, error: startError } = await temp.rpc('start_account_merge')
+    if (startError) throw startError
+    const { error: finishError } = await supabase.rpc('finish_account_merge', { merge_token: token as string })
+    if (finishError) throw finishError
+  } catch (e) {
+    // 합치지 못했으면 방금 만든 이메일 계정 세션을 서버에서 바로 끊는다
+    await temp.auth.signOut({ scope: 'local' }).catch(() => undefined)
+    throw e
+  }
+
+  // 지금 계정은 지워졌다 → 이 기기의 세션을 이메일 계정 것으로 바꾼다 (로그인 유지 설정에 맞는 저장소로 들어간다)
   await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined)
-}
+  const { error: setError } = await supabase.auth.setSession({
+    access_token: keeper.access_token,
+    refresh_token: keeper.refresh_token,
+  })
+  if (setError) {
+    return { linked: false, reason: '합쳤어! 이메일 계정으로 다시 로그인한 다음 정보 → 로그인 연결에서 연결해줘' }
+  }
 
-/** ③ 남길 계정에 소셜 계정 연결 (구글·카카오 화면으로 이동) */
-export async function linkAfterMerge(provider: OAuthProvider): Promise<void> {
-  const { error } = await supabase.auth.linkIdentity({
+  const { error: linkError } = await supabase.auth.linkIdentity({
     provider,
     options: {
       redirectTo: `${appUrl()}profile`,
       queryParams: provider === 'google' ? { prompt: 'select_account' } : undefined,
     },
   })
-  if (error) throw error
+  if (linkError) return { linked: false, reason: '합쳤어! 정보 → 로그인 연결에서 한 번만 더 눌러줘' }
 }
